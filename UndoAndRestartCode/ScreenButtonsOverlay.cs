@@ -22,7 +22,12 @@ internal static class ScreenButtonsOverlay
     private const int IconSize = 46;
     private const float ArrowSize = 40f;
     private const string SlabTexturePath = "res://images/packed/combat_ui/end_turn_button.png";
-    private const string ArrowTexturePath = "res://images/atlases/compressed_atlas.sprites/back_button_arrow.tres";
+    /// <summary>The back button arrow; game 0.111 keeps it in compressed.sprites, later builds in compressed_atlas.sprites.</summary>
+    private static readonly string[] ArrowTexturePaths =
+    {
+        "res://images/atlases/compressed.sprites/back_button_arrow.tres",
+        "res://images/atlases/compressed_atlas.sprites/back_button_arrow.tres",
+    };
     /// <summary>Opaque area of the end-turn slab texture and the width of its pointed ends.</summary>
     private static readonly Rect2 SlabRegion = new(46f, 43f, 420f, 170f);
     private const int SlabPointMargin = 72;
@@ -293,7 +298,7 @@ internal static class ScreenButtonsOverlay
         try
         {
             NinePatchRect? background = CreateSlab(new Vector2(ButtonWidth, ButtonHeight));
-            Texture2D? arrow = ResourceLoader.Load<Texture2D>(ArrowTexturePath);
+            Texture2D? arrow = ArrowTexturePaths.Where(path => ResourceLoader.Exists(path)).Select(path => ResourceLoader.Load<Texture2D>(path)).FirstOrDefault(texture => texture != null);
             if (background == null || arrow == null)
             {
                 MainFile.Logger.Warn("Vanilla button textures not found; using the plain button style.");
