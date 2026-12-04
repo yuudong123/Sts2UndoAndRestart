@@ -85,7 +85,7 @@ internal static class FloorRestartService
     /// Restart from a button: asks first, because a click is easier to make by
     /// accident than F5 and the floor's progress is lost.
     /// </summary>
-    public static async Task ConfirmAndRestartAsync(Action? beforeRestart = null)
+    public static async Task ConfirmAndRestartAsync()
     {
         NModalContainer? modals = NModalContainer.Instance;
         NGenericPopup? popup = modals == null || modals.OpenModal != null ? null : NGenericPopup.Create();
@@ -110,8 +110,6 @@ internal static class FloorRestartService
         {
             return;
         }
-
-        beforeRestart?.Invoke();
 
         // Card plays and enemy turns keep going behind the popup; give them a moment.
         SceneTree tree = NGame.Instance!.GetTree();
