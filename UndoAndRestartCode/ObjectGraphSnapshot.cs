@@ -407,6 +407,11 @@ internal sealed class ObjectGraphSnapshot
                value is Creature ||
                value is CombatState ||
                value is RunState ||
+               // MonsterModel keeps the run's RNG set by reference; a clone would give each
+               // restored monster its own MonsterAi stream. RunStateSnapshot restores the
+               // set's values in place.
+               value is RunRngSet ||
+               value is PlayerRngSet ||
                value is CardPile;
     }
 

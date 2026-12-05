@@ -159,6 +159,45 @@ internal static class UndoInputBindings
     {
         AddRemappableInput(NInputManager.remappableMKbInputs, action);
         AddRemappableInput(NInputManager.remappableKbOnlyInputs, action);
+        AddRemappableInput(NInputManager.remappableControllerInputs, action);
+    }
+
+    /// <summary>
+    /// Controller buttons for Undo / Redo / Restart start unassigned and are set in
+    /// Settings → Input. Almost every pad button already belongs to a game action,
+    /// so an Undo action shares its button instead of taking it over: vanilla
+    /// rebinding would swap the game action onto the Undo action's old button, or
+    /// fail when it has none. Each button serves at most one Undo action. When a game
+    /// action is rebound to a button an Undo action uses, that Undo binding is
+    /// cleared rather than swapped, so Undo never lands on a confirm or cancel
+    /// button. Returns whether the game's own rebinding should run.
+    /// </summary>
+    public static bool PrepareControllerRebind(NInputManager inputManager, StringName input, StringName controllerInput)
+    {
+        Dictionary<StringName, StringName>? map =
+            ReflectionUtil.GetField<Dictionary<StringName, StringName>>(inputManager, "_controllerInputMap");
+        if (map == null)
+        {
+            return true;
+        }
+
+        foreach (StringName action in GetActions())
+        {
+            if (action != input && map.TryGetValue(action, out StringName? button) && button == controllerInput)
+            {
+                map.Remove(action);
+            }
+        }
+
+        if (!GetActions().Contains(input))
+        {
+            return true;
+        }
+
+        map[input] = controllerInput;
+        ReflectionUtil.Method(typeof(NInputManager), "SaveControllerInputMapping")?.Invoke(inputManager, null);
+        inputManager.EmitSignal(NInputManager.SignalName.InputRebound);
+        return false;
     }
 
     private static void AddRemappableInput(

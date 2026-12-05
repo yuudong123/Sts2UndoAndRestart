@@ -196,6 +196,13 @@ internal static class UndoRedoPatches
         UndoInputBindings.EnsureKeyboardEntriesWhenReady(__instance);
     }
 
+    [HarmonyPatch(typeof(NInputManager), nameof(NInputManager.ModifyControllerButton))]
+    [HarmonyPrefix]
+    private static bool BeforeModifyControllerButton(NInputManager __instance, StringName input, StringName controllerInput)
+    {
+        return UndoInputBindings.PrepareControllerRebind(__instance, input, controllerInput);
+    }
+
     [HarmonyPatch(typeof(NInputManager), nameof(NInputManager.ResetToDefaults))]
     [HarmonyPostfix]
     private static void AfterInputResetToDefaults()
