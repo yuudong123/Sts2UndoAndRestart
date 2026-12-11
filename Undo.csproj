@@ -3,8 +3,9 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>true</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!-- Main-branch build (game 0.111); the loader in the main branch loads it on games older than 0.113. -->
-    <AssemblyName>UndoAndRestart.Main</AssemblyName>
+    <!-- Main-branch build (game 0.111) and the DLL every game loads; on a beta game it starts
+         UndoAndRestart.Beta.dll (main git branch) instead of itself. See BuildSelector. -->
+    <AssemblyName>UndoAndRestart</AssemblyName>
     <RootNamespace>UndoAndRestartCode</RootNamespace>
     <Sts2InstallDir Condition="'$(Sts2InstallDir)' == '' and '$(STS2_INSTALL_DIR)' != ''">$(STS2_INSTALL_DIR)</Sts2InstallDir>
     <Sts2InstallDir Condition="'$(Sts2InstallDir)' == ''">D:\Games\Steam\steamapps\common\Slay the Spire 2</Sts2InstallDir>

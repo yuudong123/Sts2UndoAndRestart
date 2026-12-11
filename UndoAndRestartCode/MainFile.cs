@@ -13,13 +13,20 @@ public static class MainFile
 
     private static Harmony? _harmony;
     private static bool _eventsSubscribed;
+    private static bool _handedOff;
 
     public static Logger Logger { get; } = new(ModId, LogType.Generic);
 
     public static void Initialize()
     {
-        if (_harmony != null)
+        if (_harmony != null || _handedOff)
         {
+            return;
+        }
+
+        if (BuildSelector.HandOffToBetaBuild())
+        {
+            _handedOff = true;
             return;
         }
 
