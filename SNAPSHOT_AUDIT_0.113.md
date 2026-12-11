@@ -130,3 +130,33 @@ restart and multiplayer blocking.
   `PlayerRngSet` are now kept as references. `potion-rng-1/2` replay four turns
   after six potion undos against a clean F5 reload; `potion-hidden` checks the
   shared RNG set. Controller buttons for Undo / Redo / Restart: `controller-bindings`.
+
+## 0.115.0 Beta Patch
+
+- Game v0.115.0 (commit 5b7e59a8, build 27301894, sts2.dll SHA-256
+  395dc110…3bdbbf0). 287 decompiled files changed: Fool and Necrobinder cards,
+  Melodies, the end-of-turn action queue, stats and saves, mod loading.
+- `ActionSynchronizerCombatState` gained `PreEndTurnPhaseOne` and
+  `EndTurnPhaseOneFlush`, which shifts the values of `EndTurnPhaseOne` and
+  `NotPlayPhase`. A build compiled against 0.114 passes the wrong state on
+  restore, so the beta build must be rebuilt for 0.115. The hook-action hold
+  (`ActionQueueSet._isHoldingHookActions`) is released by the game on
+  `PlayPhase` / `NotPlayPhase`, which every restore sets.
+- The turn-end choice replay (`ReplayTurnEndAsync`) now enters
+  `PreEndTurnPhaseOne` and then `EndTurnPhaseOne`, as
+  `CombatManager.AfterAllPlayersReadyToEndTurn` does. No 0.115 card, relic or
+  power opens a player choice from an end-of-turn hook (Well-Laid Plans keeps
+  the whole hand through `ShouldFlush`), so this path has no headless test.
+- Melodies are now read from the combat history (`MelodiesLostEntry` marks a
+  reset); the history is part of the snapshot, so no change was needed.
+- All 213 Harmony targets and reflected names resolve as on 0.114.0.
+- Workshop rules (megacrit.com/sts2-mod-rules) reject code that loads a DLL by
+  path. Mod 0.115.0.1 drops the loader: `UndoAndRestart.dll` is now the
+  main-branch build itself (branch `release-0.111`) and
+  `UndoAndRestart.Beta.dll` is listed in the manifest's `extra_dlls`, which
+  game 0.115 loads before the main DLL. On a beta game the main-branch build
+  stays idle and calls the beta build's initializer (`BuildSelector`).
+- Headless suite on 0.115.0 with both DLLs loaded (results `20261211-110812`,
+  `20261211-114504`): 42 scenarios pass, including `mod-settings` (the settings
+  panel and the mouse side-button option, after a player report). `potion-rng-1/2`
+  need about 4.5 minutes each; the runner's per-scenario limit is now 420 s.

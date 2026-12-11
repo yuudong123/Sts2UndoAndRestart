@@ -1345,6 +1345,11 @@ internal sealed class CardChoiceReplaySequence
         CombatRuntimeStateCleanup.SetEndingPlayerTurnPhaseOne(true);
         try
         {
+            // Same order as CombatManager.AfterAllPlayersReadyToEndTurn (0.115):
+            // PreEndTurnPhaseOne starts cancelling player-driven actions, then
+            // EndTurnPhaseOne holds hook actions while the hooks start.
+            RunManager.Instance.ActionQueueSynchronizer.SetCombatState(
+                ActionSynchronizerCombatState.PreEndTurnPhaseOne);
             RunManager.Instance.ActionQueueSynchronizer.SetCombatState(
                 ActionSynchronizerCombatState.EndTurnPhaseOne);
             Task endTurnTask = (Task)(ReflectionUtil.Method(

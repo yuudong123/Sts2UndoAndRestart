@@ -1,9 +1,11 @@
-"""Assemble the release: one mod folder holding the loader and both full builds.
+"""Assemble the release: one mod folder holding both full builds.
 
     python -I tools/package_release.py <main build dll> <output dir>
 
-Run from the repository root after building Loader/ and Undo.csproj (beta game
-runtime) and the release-0.111 branch (main-branch game runtime). Produces
+<main build dll> is UndoAndRestart.dll from the release-0.111 branch: the DLL
+every game loads, built for the main-branch game. On a beta game it starts
+UndoAndRestart.Beta.dll (this branch), which the manifest lists in extra_dlls.
+Run from the repository root after building both. Produces
 <output>/UndoAndRestart/ (the mod folder, also the Workshop content) and
 <output>/UndoAndRestart-<version>.zip with that folder at its root, so
 extracting it into mods/ gives mods/UndoAndRestart/.
@@ -15,24 +17,26 @@ import shutil
 import sys
 import zipfile
 
-LOADER = "Loader/bin/Release/net9.0/UndoAndRestart.dll"
 BETA = "bin/Release/net9.0/UndoAndRestart.Beta.dll"
 
 
 def main():
     main_build, out_dir = sys.argv[1], sys.argv[2]
-    if os.path.basename(main_build) != "UndoAndRestart.Main.dll":
-        sys.exit(f"Expected UndoAndRestart.Main.dll from the release-0.111 branch, got {main_build}")
-    for path in (LOADER, BETA, main_build):
+    if os.path.basename(main_build) != "UndoAndRestart.dll":
+        sys.exit(f"Expected UndoAndRestart.dll from the release-0.111 branch, got {main_build}")
+    for path in (BETA, main_build):
         if not os.path.isfile(path):
-            sys.exit(f"Missing build output {path}; build Loader/, Undo.csproj and the release-0.111 branch first.")
+            sys.exit(f"Missing build output {path}; build Undo.csproj and the release-0.111 branch first.")
 
     with open("UndoAndRestart.json", encoding="utf-8") as handle:
-        version = json.load(handle)["version"]
+        manifest = json.load(handle)
+    version = manifest["version"]
+    if manifest.get("extra_dlls") != [os.path.basename(BETA)]:
+        sys.exit(f"UndoAndRestart.json must list {os.path.basename(BETA)} in extra_dlls; the beta game loads it from there.")
     mod_dir = os.path.join(out_dir, "UndoAndRestart")
     shutil.rmtree(mod_dir, ignore_errors=True)
     os.makedirs(os.path.join(mod_dir, "language"))
-    for path in (LOADER, BETA, main_build, "UndoAndRestart.json"):
+    for path in (BETA, main_build, "UndoAndRestart.json"):
         shutil.copy(path, mod_dir)
     for path in sorted(glob.glob("language/*.json")):
         shutil.copy(path, os.path.join(mod_dir, "language"))

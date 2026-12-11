@@ -3,7 +3,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>true</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!-- The game loads Loader/ (UndoAndRestart.dll), which loads this build on game 0.113+. -->
+    <!-- Beta-game build. The manifest lists it in extra_dlls; UndoAndRestart.dll (the release-0.111
+         branch, built for the main-branch game) starts it on a beta game. -->
     <AssemblyName>UndoAndRestart.Beta</AssemblyName>
     <RootNamespace>UndoAndRestartCode</RootNamespace>
     <Sts2InstallDir Condition="'$(Sts2InstallDir)' == '' and '$(STS2_INSTALL_DIR)' != ''">$(STS2_INSTALL_DIR)</Sts2InstallDir>
@@ -27,8 +28,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Loader/**" />
-    <None Remove="Loader/**" />
     <EmbeddedResource Include="assets\*.png" LogicalName="UndoAndRestart.%(Filename)%(Extension)" />
     <Content Include="language\**\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -38,12 +37,12 @@
   <Target Name="CopyToModsFolderOnBuild" AfterTargets="Build" Condition="'$(CopyToModsFolder)' == 'true'">
     <PropertyGroup>
       <LocalModDir>$(Sts2InstallDir)\mods\UndoAndRestart</LocalModDir>
+      <!-- UndoAndRestart.dll, built from the release-0.111 branch (a sibling worktree here). -->
+      <MainBuildDll Condition="'$(MainBuildDll)' == ''">$(MSBuildProjectDirectory)\..\UndoAndRestartMain\bin\Release\net9.0\UndoAndRestart.dll</MainBuildDll>
     </PropertyGroup>
     <MakeDir Directories="$(LocalModDir)\language" />
-    <MSBuild Projects="Loader\UndoAndRestart.Loader.csproj" Properties="Configuration=$(Configuration);Sts2InstallDir=$(Sts2InstallDir)" Targets="Build">
-      <Output TaskParameter="TargetOutputs" ItemName="LoaderAssembly" />
-    </MSBuild>
-    <Copy SourceFiles="$(TargetPath);@(LoaderAssembly)" DestinationFolder="$(LocalModDir)" SkipUnchangedFiles="true" />
+    <Error Condition="!Exists('$(MainBuildDll)')" Text="Build the release-0.111 branch first: $(MainBuildDll) is missing (set MainBuildDll to its UndoAndRestart.dll)." />
+    <Copy SourceFiles="$(TargetPath);$(MainBuildDll)" DestinationFolder="$(LocalModDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\UndoAndRestart.json" DestinationFolder="$(LocalModDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(Content)" DestinationFolder="$(LocalModDir)\language" SkipUnchangedFiles="true" />
   </Target>

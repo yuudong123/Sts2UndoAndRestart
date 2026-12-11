@@ -4,7 +4,7 @@
 
 `Undo And Restart` is a Slay the Spire 2 C# mod that adds undo, redo, floor restart, and an action history tab for combat.
 
-One release supports both game branches. The mod folder holds a small loader (`UndoAndRestart.dll`) and two full builds: `UndoAndRestart.Beta.dll` for the beta branch (game `0.113` and later, built from this branch) and `UndoAndRestart.Main.dll` for the main branch (game `0.111`, built from the `release-0.111` branch). The loader reads the game version and loads only the matching build.
+One release supports both game branches. The mod folder holds two full builds: `UndoAndRestart.dll` for the main branch (game `0.111`, built from the `release-0.111` branch) and `UndoAndRestart.Beta.dll` for the beta branch (game `0.115` and later, built from this branch). The beta game loads both, the second through `extra_dlls` in the manifest, and `UndoAndRestart.dll` then starts only the beta build; the main-branch game loads and runs `UndoAndRestart.dll` alone. No DLL is loaded by path, as the Workshop rules require.
 
 Manual install: extract the release zip into the game's `mods` folder, so that the files end up in `mods/UndoAndRestart/`.
 
@@ -61,7 +61,6 @@ This mod is distributed with `affects_gameplay=false`. Players should still be a
 
 ```text
 Undo.csproj
-Loader/
 UndoAndRestart.json
 UndoAndRestartCode/
 tools/package_release.py
@@ -69,9 +68,8 @@ docs/
 ```
 
 - `Undo.csproj`: C# project file and STS2 runtime DLL references. Builds `UndoAndRestart.Beta.dll`.
-- `Loader/`: the `UndoAndRestart.dll` the game loads; it picks the build for the running game.
-- `tools/package_release.py`: assembles the mod folder and release zip from the loader and both builds.
-- `UndoAndRestart.json`: STS2 mod manifest.
+- `tools/package_release.py`: assembles the mod folder and release zip from both builds (`UndoAndRestart.dll` comes from the `release-0.111` branch).
+- `UndoAndRestart.json`: STS2 mod manifest. `extra_dlls` lists `UndoAndRestart.Beta.dll`.
 - `UndoAndRestartCode/`: mod source code.
 - `docs/ARCHITECTURE.en.md`: snapshot engine and flow documentation.
 - `docs/CS_FILE_SPEC.en.md`: responsibility list for each `.cs` file.
@@ -84,7 +82,7 @@ The broad refactoring pass, code specifications, and README were drafted with Co
 
 `Undo And Restart`는 Slay the Spire 2 전투 중 되돌리기, 다시 실행, 층 다시 시작, 사용 기록 탭을 추가하는 C# 모드입니다.
 
-하나의 릴리스가 두 게임 브랜치를 모두 지원합니다. 모드 폴더에는 작은 로더(`UndoAndRestart.dll`)와 전체 빌드 두 개가 들어 있습니다. `UndoAndRestart.Beta.dll`은 베타 브랜치(게임 `0.113` 이상, 이 브랜치에서 빌드)용이고, `UndoAndRestart.Main.dll`은 정식 브랜치(게임 `0.111`, `release-0.111` 브랜치에서 빌드)용입니다. 로더가 게임 버전을 읽고 맞는 빌드 하나만 불러옵니다.
+하나의 릴리스가 두 게임 브랜치를 모두 지원합니다. 모드 폴더에는 전체 빌드 두 개가 들어 있습니다. `UndoAndRestart.dll`은 정식 브랜치(게임 `0.111`, `release-0.111` 브랜치에서 빌드)용이고, `UndoAndRestart.Beta.dll`은 베타 브랜치(게임 `0.115` 이상, 이 브랜치에서 빌드)용입니다. 베타 게임은 둘 다 불러오는데, 두 번째는 매니페스트의 `extra_dlls`로 불러오고, `UndoAndRestart.dll`이 베타 빌드만 시작시킵니다. 정식 게임은 `UndoAndRestart.dll`만 불러와 실행합니다. 창작마당 규칙에 맞게 어떤 DLL도 경로로 직접 불러오지 않습니다.
 
 수동 설치: 릴리스 zip을 게임의 `mods` 폴더에 풀면 `mods/UndoAndRestart/` 안에 파일이 들어갑니다.
 
@@ -142,7 +140,6 @@ For <최신 beta 버전> -> <해당 GitHub 릴리스 다운로드 URL>
 
 ```text
 Undo.csproj
-Loader/
 UndoAndRestart.json
 UndoAndRestartCode/
 tools/package_release.py
@@ -150,8 +147,7 @@ docs/
 ```
 
 - `Undo.csproj`: C# 프로젝트와 STS2 런타임 DLL 참조를 정의합니다. `UndoAndRestart.Beta.dll`을 빌드합니다.
-- `Loader/`: 게임이 불러오는 `UndoAndRestart.dll`입니다. 실행 중인 게임에 맞는 빌드를 고릅니다.
-- `tools/package_release.py`: 로더와 두 빌드로 모드 폴더와 릴리스 zip을 만듭니다.
+- `tools/package_release.py`: 두 빌드로 모드 폴더와 릴리스 zip을 만듭니다(`UndoAndRestart.dll`은 `release-0.111` 브랜치 빌드).
 - `UndoAndRestart.json`: STS2 모드 매니페스트입니다.
 - `UndoAndRestartCode/`: 실제 모드 소스입니다.
 - `docs/ARCHITECTURE.md`: 스냅샷 엔진과 주요 흐름 설명입니다.
