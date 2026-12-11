@@ -74,10 +74,6 @@ docs/
 - `docs/ARCHITECTURE.en.md`: snapshot engine and flow documentation.
 - `docs/CS_FILE_SPEC.en.md`: responsibility list for each `.cs` file.
 
-### Development Note
-
-The broad refactoring pass, code specifications, and README were drafted with Codex, Claude and uploaded after developer review.
-
 ## 한국어
 
 `Undo And Restart`는 Slay the Spire 2 전투 중 되돌리기, 다시 실행, 층 다시 시작, 사용 기록 탭을 추가하는 C# 모드입니다.
@@ -152,7 +148,3 @@ docs/
 - `UndoAndRestartCode/`: 실제 모드 소스입니다.
 - `docs/ARCHITECTURE.md`: 스냅샷 엔진과 주요 흐름 설명입니다.
 - `docs/CS_FILE_SPEC.md`: `.cs` 파일별 책임 명세입니다.
-
-### 개발 노트
-
-전반적인 리팩토링, 코드 명세서, README는 Codex, Claude에서 초안을 작성했고 개발자가 검토를 마친 후 업로드되었습니다.
