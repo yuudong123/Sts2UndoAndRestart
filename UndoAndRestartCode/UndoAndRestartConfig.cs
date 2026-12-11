@@ -16,8 +16,13 @@ internal static class UndoAndRestartConfig
     /// <summary>Dragged Undo button position as a fraction of the viewport; null = beside the energy orb.</summary>
     public static Vector2? ScreenUndoButtonPosition { get; private set; }
     public static Vector2? ScreenRedoButtonPosition { get; private set; }
-    /// <summary>Dragged top-bar restart button X as a fraction of the top bar width; null = left of the map button.</summary>
-    public static float? ScreenRestartButtonX { get; private set; }
+    /// <summary>
+    /// Dragged top-bar restart button: how far its left edge is left of the leftmost
+    /// top-right icon, in top bar units; null = right beside that icon. (Up to
+    /// 0.115.0.1 this was ScreenRestartButtonX, a fraction of the top bar width, which
+    /// covered the icons after the screen width changed; that value is ignored.)
+    /// </summary>
+    public static float? ScreenRestartButtonOffset { get; private set; }
     public static bool HasAcknowledgedFeatureAnnouncement { get; private set; }
 
     public static void Load()
@@ -39,7 +44,7 @@ internal static class UndoAndRestartConfig
             EnableScreenButtons = settings?.EnableScreenButtons ?? true;
             ScreenUndoButtonPosition = ToVector(settings?.ScreenUndoButtonPosition);
             ScreenRedoButtonPosition = ToVector(settings?.ScreenRedoButtonPosition);
-            ScreenRestartButtonX = settings?.ScreenRestartButtonX is { } x && float.IsFinite(x) ? Math.Clamp(x, 0f, 1f) : null;
+            ScreenRestartButtonOffset = settings?.ScreenRestartButtonOffset is { } offset && float.IsFinite(offset) ? Math.Max(0f, offset) : null;
             HasAcknowledgedFeatureAnnouncement =
                 settings?.HasAcknowledgedFeatureAnnouncement ?? false;
         }
@@ -53,7 +58,7 @@ internal static class UndoAndRestartConfig
             EnableScreenButtons = true;
             ScreenUndoButtonPosition = null;
             ScreenRedoButtonPosition = null;
-            ScreenRestartButtonX = null;
+            ScreenRestartButtonOffset = null;
             HasAcknowledgedFeatureAnnouncement = false;
         }
     }
@@ -104,29 +109,29 @@ internal static class UndoAndRestartConfig
         return false;
     }
 
-    public static bool SaveScreenRestartButtonX(float? x)
+    public static bool SaveScreenRestartButtonOffset(float? offset)
     {
-        float? old = ScreenRestartButtonX;
-        ScreenRestartButtonX = x;
+        float? old = ScreenRestartButtonOffset;
+        ScreenRestartButtonOffset = offset;
         if (Save())
         {
             return true;
         }
 
-        ScreenRestartButtonX = old;
+        ScreenRestartButtonOffset = old;
         return false;
     }
 
     public static bool ResetScreenButtonPositions()
     {
-        float? oldRestart = ScreenRestartButtonX;
-        ScreenRestartButtonX = null;
+        float? oldRestart = ScreenRestartButtonOffset;
+        ScreenRestartButtonOffset = null;
         if (SaveScreenButtonPositions(null, null))
         {
             return true;
         }
 
-        ScreenRestartButtonX = oldRestart;
+        ScreenRestartButtonOffset = oldRestart;
         return false;
     }
 
@@ -168,7 +173,7 @@ internal static class UndoAndRestartConfig
                 EnableScreenButtons = EnableScreenButtons,
                 ScreenUndoButtonPosition = FromVector(ScreenUndoButtonPosition),
                 ScreenRedoButtonPosition = FromVector(ScreenRedoButtonPosition),
-                ScreenRestartButtonX = ScreenRestartButtonX,
+                ScreenRestartButtonOffset = ScreenRestartButtonOffset,
                 HasAcknowledgedFeatureAnnouncement = HasAcknowledgedFeatureAnnouncement,
             }, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(ConfigPath, json);
@@ -190,7 +195,7 @@ internal static class UndoAndRestartConfig
         public bool EnableScreenButtons { get; set; } = true;
         public float[]? ScreenUndoButtonPosition { get; set; }
         public float[]? ScreenRedoButtonPosition { get; set; }
-        public float? ScreenRestartButtonX { get; set; }
+        public float? ScreenRestartButtonOffset { get; set; }
         public bool HasAcknowledgedFeatureAnnouncement { get; set; }
     }
 }

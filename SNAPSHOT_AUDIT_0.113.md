@@ -160,3 +160,11 @@ restart and multiplayer blocking.
   `20261211-114504`): 42 scenarios pass, including `mod-settings` (the settings
   panel and the mouse side-button option, after a player report). `potion-rng-1/2`
   need about 4.5 minutes each; the runner's per-scenario limit is now 420 s.
+- Mod 0.115.0.2: the top bar restart button saved its moved position as a
+  fraction of the top bar width, while the map, deck and pause icons are
+  anchored to the right end. After the width changed (aspect ratio setting, or
+  the window size with Auto), a moved button covered the map and deck buttons.
+  The position is now saved as the distance left of those icons
+  (`ScreenRestartButtonOffset`; the old `ScreenRestartButtonX` is ignored) and
+  the button cannot be moved onto them. Checked by `restart-button-aspect`
+  (content widths 1680, 1920 and 2580), which failed 6 of 12 checks before.

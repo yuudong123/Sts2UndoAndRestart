@@ -13,7 +13,7 @@ namespace UndoAndRestartCode;
 /// Restart Floor button in the top bar, shown with the on-screen Undo / Redo
 /// buttons option: the same end-turn stone slab, with the action written on it.
 /// It starts left of the leftmost top-right icon and follows that group; holding
-/// it for <see cref="HoldSeconds"/> lets it slide anywhere along the top bar. A
+/// it for <see cref="HoldSeconds"/> lets it slide along the top bar, left of those icons. A
 /// click asks for confirmation before restarting.
 /// </summary>
 internal static class TopBarRestartButton
@@ -129,8 +129,10 @@ internal static class TopBarRestartButton
     }
 
     /// <summary>
-    /// Wide enough for the text, centered on the icon row. X is the saved fraction
-    /// of the top bar width, or just left of the leftmost top-right icon.
+    /// Wide enough for the text, centered on the icon row. X is the saved distance
+    /// left of the leftmost top-right icon, or just beside that icon. The icons are
+    /// anchored to the right end, so the distance keeps the button in the same
+    /// place relative to them when the screen width changes.
     /// </summary>
     private static void Layout(NTopBar topBar, Control button)
     {
@@ -167,14 +169,19 @@ internal static class TopBarRestartButton
             label.Size = size;
         }
 
+        Rect2 icon = IconRect(topBar, leftmost);
+        float x = UndoAndRestartConfig.ScreenRestartButtonOffset is { } offset
+            ? icon.Position.X - offset
+            : icon.Position.X - size.X - Gap;
+        button.Position = new Vector2(ClampX(icon, button, x), icon.Position.Y + (icon.Size.Y - size.Y) / 2f);
+    }
+
+    /// <summary>The icon's rect in top bar coordinates.</summary>
+    private static Rect2 IconRect(NTopBar topBar, Control icon)
+    {
         Transform2D bar = topBar.GetGlobalTransform();
-        Vector2 barScale = bar.Scale;
-        Vector2 iconLocal = (leftmost.GetGlobalRect().Position - bar.Origin) / barScale;
-        Vector2 iconSize = leftmost.GetGlobalRect().Size / barScale;
-        float x = UndoAndRestartConfig.ScreenRestartButtonX is { } fraction
-            ? fraction * topBar.Size.X
-            : iconLocal.X - size.X - Gap;
-        button.Position = new Vector2(ClampX(topBar, button, x), iconLocal.Y + (iconSize.Y - size.Y) / 2f);
+        Rect2 global = icon.GetGlobalRect();
+        return new Rect2((global.Position - bar.Origin) / bar.Scale, global.Size / bar.Scale);
     }
 
     /// <summary>
@@ -186,8 +193,12 @@ internal static class TopBarRestartButton
             .Where(control => control.Visible && control.Size.X > 0f && control is NClickableControl or BaseButton)
             .MinBy(control => control.GlobalPosition.X);
 
-    private static float ClampX(NTopBar topBar, Control button, float x) =>
-        Mathf.Clamp(x, 0f, Math.Max(0f, topBar.Size.X - button.Size.X));
+    /// <summary>
+    /// Keeps the button between the left end of the top bar and the top-right
+    /// icons, so it never covers the map, deck or pause buttons.
+    /// </summary>
+    private static float ClampX(Rect2 icon, Control button, float x) =>
+        Mathf.Clamp(x, 0f, Math.Max(0f, icon.Position.X - button.Size.X - Gap));
 
     private static void OnInput(NTopBar topBar, Control button, PressState state, InputEvent inputEvent)
     {
@@ -217,8 +228,8 @@ internal static class TopBarRestartButton
             if (state.Dragging)
             {
                 state.Dragging = false;
-                float width = topBar.Size.X;
-                if (width > 0f && !UndoAndRestartConfig.SaveScreenRestartButtonX(button.Position.X / width))
+                if (LeftmostIcon(topBar) is { } leftmost &&
+                    !UndoAndRestartConfig.SaveScreenRestartButtonOffset(IconRect(topBar, leftmost).Position.X - button.Position.X))
                 {
                     MainFile.Logger.Warn("Failed to save the top bar restart button position.");
                 }
@@ -238,7 +249,8 @@ internal static class TopBarRestartButton
             {
                 float scale = topBar.GetGlobalTransform().Scale.X;
                 float delta = (motion.GlobalPosition.X - state.PointerStart.X) / (scale == 0f ? 1f : scale);
-                button.Position = new Vector2(ClampX(topBar, button, state.ButtonStartX + delta), button.Position.Y);
+                float x = state.ButtonStartX + delta;
+                button.Position = new Vector2(LeftmostIcon(topBar) is { } leftmost ? ClampX(IconRect(topBar, leftmost), button, x) : x, button.Position.Y);
                 button.AcceptEvent();
             }
             else if (motion.GlobalPosition.DistanceTo(state.PointerStart) > CancelDistance)
