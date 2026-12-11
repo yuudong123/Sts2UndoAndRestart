@@ -154,7 +154,7 @@ internal static class ModSettingsPanelPatch
             FocusMode = Control.FocusModeEnum.None,
             Disabled = UndoAndRestartConfig.ScreenUndoButtonPosition == null &&
                        UndoAndRestartConfig.ScreenRedoButtonPosition == null &&
-                       UndoAndRestartConfig.ScreenRestartButtonX == null,
+                       UndoAndRestartConfig.ScreenRestartButtonOffset == null,
         };
         ApplyGameFont(resetPositionsButton, FontType.Bold);
         resetPositionsButton.Pressed += () =>
