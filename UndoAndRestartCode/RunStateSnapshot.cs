@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves.Runs;
 
 namespace UndoAndRestartCode;
 
@@ -12,7 +13,10 @@ internal sealed class RunStateSnapshot
     private readonly RunState _runState;
     private readonly List<CardModel> _allCards;
     private readonly ObjectGraphSnapshot _extraFields;
-    private readonly ObjectGraphSnapshot _rng;
+    // Values only: the Rng objects stay. RunState.Odds.UnknownMapPoint keeps a reference to the
+    // set's "?" room Rng, and the run save stores the set, so replacing the objects made in-memory
+    // "?" rolls advance a copy the save never sees (reloading a "?" room then rolled another room).
+    private readonly SerializableRunRngSet _rng;
     private readonly ObjectGraphSnapshot _odds;
     private readonly ObjectGraphSnapshot _sharedRelicGrabBag;
     private readonly int _nextRoomId;
@@ -23,7 +27,7 @@ internal sealed class RunStateSnapshot
         _runState = runState;
         _allCards = ReflectionUtil.GetRequiredField<List<CardModel>>(runState, "_allCards").ToList();
         _extraFields = ObjectGraphSnapshot.Capture(runState.ExtraFields);
-        _rng = ObjectGraphSnapshot.Capture(runState.Rng);
+        _rng = runState.Rng.ToSerializable();
         _odds = ObjectGraphSnapshot.Capture(runState.Odds);
         _sharedRelicGrabBag = ObjectGraphSnapshot.Capture(runState.SharedRelicGrabBag);
         _nextRoomId = runState.NextRoomId;
@@ -43,7 +47,7 @@ internal sealed class RunStateSnapshot
             ReflectionUtil.GetRequiredField<List<CardModel>>(_runState, "_allCards"),
             _allCards);
         _extraFields.Restore(_runState.ExtraFields);
-        _rng.Restore(_runState.Rng);
+        _runState.Rng.LoadFromSerializable(_rng);
         _odds.Restore(_runState.Odds);
         _sharedRelicGrabBag.Restore(_runState.SharedRelicGrabBag);
         ReflectionUtil.SetRequiredField(_runState, "<NextRoomId>k__BackingField", _nextRoomId);

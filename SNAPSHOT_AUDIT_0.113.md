@@ -168,3 +168,17 @@ restart and multiplayer blocking.
   (`ScreenRestartButtonOffset`; the old `ScreenRestartButtonX` is ignored) and
   the button cannot be moved onto them. Checked by `restart-button-aspect`
   (content widths 1680, 1920 and 2580), which failed 6 of 12 checks before.
+- Mod 0.115.0.3: after an undo, saving and loading in a "?" room could turn it
+  into a different room (event, shop or fight). The game saves before it rolls
+  the room type and rolls again on load, using `RunState.Odds.UnknownMapPoint`,
+  whose Rng is the same object as `RunState.Rng.UnknownMapPoint`. The snapshot
+  restored `RunRngSet` by putting new Rng objects into its dictionary, so the
+  odds kept advancing the old object while the save stored the new one, one
+  roll behind. `RunRngSet` is now restored in place
+  (`ToSerializable` / `LoadFromSerializable`). Checked by `run-rng-identity`,
+  which failed on 0.115.0.2. The F5 floor restart reloads the same save and
+  was affected the same way.
+- Mod 0.115.0.3: the top bar Restart Floor button has its own option
+  (`EnableRestartButton`). Configs saved before it inherit
+  `EnableScreenButtons`, which used to hide both. The one-time feature
+  announcement on the main menu was removed.

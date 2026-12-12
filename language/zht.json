@@ -8,7 +8,8 @@
   "show_history_tab": "顯示右上角的使用記錄標籤",
   "include_card_choice_snapshots": "將卡牌選擇畫面納入快照",
   "enable_mouse_side_buttons": "新增滑鼠側鍵操作（M4：撤銷 / M5：重做）",
-  "enable_screen_buttons": "顯示撤銷 / 重做 / 重新開始樓層按鈕（可拖曳）",
+  "enable_screen_buttons": "在戰鬥中顯示撤銷 / 重做按鈕（可拖曳）",
+  "enable_restart_button": "在頂部列顯示重新開始樓層按鈕（長按可移動）",
   "reset_screen_button_positions": "重置位置",
   "save": "儲存",
   "save_failed": "無法儲存設定。",
@@ -35,8 +36,5 @@
   "kind_potion": "藥水",
   "kind_discard": "丟棄",
   "kind_turn": "回合",
-  "kind_action": "行動",
-  "feature_announcement_title": "Undo And Restart 新功能",
-  "feature_announcement_body": "現在可以將卡牌選擇畫面納入撤銷和重做記錄。\n\n可在模組設定中啟用或停用此功能。",
-  "feature_announcement_confirm": "知道了"
+  "kind_action": "行動"
 }

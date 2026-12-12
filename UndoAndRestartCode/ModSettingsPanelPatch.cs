@@ -40,12 +40,13 @@ internal static class ModSettingsPanelPatch
         bool savedIncludeCardChoices = UndoAndRestartConfig.IncludeCardChoiceSnapshots;
         bool savedEnableMouseSideButtons = UndoAndRestartConfig.EnableMouseSideButtons;
         bool savedEnableScreenButtons = UndoAndRestartConfig.EnableScreenButtons;
+        bool savedEnableRestartButton = UndoAndRestartConfig.EnableRestartButton;
 
         PanelContainer panel = new()
         {
             Name = PanelName,
             Position = new Vector2(0f, 318f),
-            CustomMinimumSize = new Vector2(560f, 324f),
+            CustomMinimumSize = new Vector2(560f, 362f),
         };
         StyleBoxFlat style = new()
         {
@@ -81,6 +82,9 @@ internal static class ModSettingsPanelPatch
         Button screenButtonsToggle = CreateToggleButton(
             UndoText.EnableScreenButtons,
             savedEnableScreenButtons);
+        Button restartButtonToggle = CreateToggleButton(
+            UndoText.EnableRestartButton,
+            savedEnableRestartButton);
 
         HBoxContainer snapshotRow = new();
         snapshotRow.AddThemeConstantOverride("separation", 10);
@@ -128,6 +132,7 @@ internal static class ModSettingsPanelPatch
         cardChoiceToggle.Toggled += _ => RefreshSaveButton();
         mouseSideButtonsToggle.Toggled += _ => RefreshSaveButton();
         screenButtonsToggle.Toggled += _ => RefreshSaveButton();
+        restartButtonToggle.Toggled += _ => RefreshSaveButton();
         input.TextSubmitted += _ =>
         {
             if (!saveButton.Disabled)
@@ -168,6 +173,7 @@ internal static class ModSettingsPanelPatch
         screenButtonsRow.AddChild(screenButtonsToggle);
         screenButtonsRow.AddChild(resetPositionsButton);
         box.AddChild(screenButtonsRow);
+        box.AddChild(restartButtonToggle);
         box.AddChild(snapshotRow);
         box.AddChild(hint);
         box.AddChild(warning);
@@ -186,7 +192,8 @@ internal static class ModSettingsPanelPatch
                 historyToggle.ButtonPressed != savedShowHistory ||
                 cardChoiceToggle.ButtonPressed != savedIncludeCardChoices ||
                 mouseSideButtonsToggle.ButtonPressed != savedEnableMouseSideButtons ||
-                screenButtonsToggle.ButtonPressed != savedEnableScreenButtons;
+                screenButtonsToggle.ButtonPressed != savedEnableScreenButtons ||
+                restartButtonToggle.ButtonPressed != savedEnableRestartButton;
             saveButton.Disabled = !changed;
             if (changed)
             {
@@ -210,7 +217,8 @@ internal static class ModSettingsPanelPatch
                     historyToggle.ButtonPressed,
                     cardChoiceToggle.ButtonPressed,
                     mouseSideButtonsToggle.ButtonPressed,
-                    screenButtonsToggle.ButtonPressed))
+                    screenButtonsToggle.ButtonPressed,
+                    restartButtonToggle.ButtonPressed))
             {
                 status.Text = UndoText.SaveFailed;
                 status.AddThemeColorOverride("font_color", new Color(1f, 0.58f, 0.42f));
@@ -222,6 +230,7 @@ internal static class ModSettingsPanelPatch
             savedIncludeCardChoices = cardChoiceToggle.ButtonPressed;
             savedEnableMouseSideButtons = mouseSideButtonsToggle.ButtonPressed;
             savedEnableScreenButtons = screenButtonsToggle.ButtonPressed;
+            savedEnableRestartButton = restartButtonToggle.ButtonPressed;
             input.Text = normalizedSnapshotLimit.ToString();
             status.Text = "";
             savedIndicator.Text = "V";

@@ -36,11 +36,11 @@ For <latest beta version> -> <matching GitHub release download URL>
 - They can also be bound to controller buttons there (unassigned by default; not available while Steam Input handles the controller). A bound button keeps its game action as well, so pick one you rarely use in combat, such as the right stick left/right.
 - An optional mod setting adds mouse side button controls alongside the keyboard hotkeys (`M4`: undo, `M5`: redo).
 - On-screen undo and redo buttons in the style of the end-turn button sit beside the energy orb, for touch screens and players without a keyboard. They are on by default, can be dragged anywhere, and can be reset or turned off in the mod settings.
-- With the same setting, a Restart Floor button in the end-turn button style sits in the top bar, left of the top-right icons. A click asks for confirmation; holding it lets you slide it along the top bar.
+- A Restart Floor button in the end-turn button style sits in the top bar, left of the top-right icons. A click asks for confirmation; holding it lets you slide it along the top bar. It has its own on/off option in the mod settings.
 - Used cards and potions can be viewed in a grid-based action history tab during combat.
 - Clicking an item in the action history tab restores the corresponding snapshot.
 - Card-selection screens can optionally be stored as undo/redo checkpoints. The option is enabled by default.
-- The mod settings screen lets players change the maximum snapshot count, show or hide the action history tab, enable or disable card-selection checkpoints, add M4/M5 controls, and show, hide or reset the on-screen buttons.
+- The mod settings screen lets players change the maximum snapshot count, show or hide the action history tab, enable or disable card-selection checkpoints, add M4/M5 controls, show or hide the Undo/Redo buttons and the Restart Floor button separately, and reset their positions.
 - User-facing mod text is loaded from separate English, Korean, Japanese, Simplified Chinese, and Traditional Chinese language files.
 
 ### Multiplayer Policy
@@ -111,11 +111,11 @@ For <최신 beta 버전> -> <해당 GitHub 릴리스 다운로드 URL>
 - 같은 화면에서 컨트롤러 버튼도 지정할 수 있습니다(기본값은 지정 없음, Steam Input이 컨트롤러를 처리 중이면 지정 불가). 지정한 버튼은 원래 게임 동작도 그대로 하므로, 전투에서 잘 쓰지 않는 버튼(예: 오른쪽 스틱 좌우)을 고르세요.
 - 모드 설정에서 키보드 단축키와 함께 사용할 마우스 옆 버튼 조작을 선택적으로 추가할 수 있습니다(`M4`: 되돌리기, `M5`: 다시 실행).
 - 터치 화면이나 키보드 없이 플레이하는 경우를 위해 에너지 옆에 턴 종료 버튼 모양의 되돌리기 / 다시 실행 화면 버튼이 표시됩니다. 기본값은 켜짐이며, 드래그로 옮길 수 있고 모드 설정에서 위치 초기화나 끄기를 할 수 있습니다.
-- 같은 설정으로 상단바의 우상단 아이콘 왼쪽에 턴 종료 버튼 모양의 층 다시 시작 버튼이 표시됩니다. 누르면 확인 창이 뜨고, 길게 누르면 상단바를 따라 옮길 수 있습니다.
+- 상단바의 우상단 아이콘 왼쪽에 턴 종료 버튼 모양의 층 다시 시작 버튼이 표시됩니다. 누르면 확인 창이 뜨고, 길게 누르면 상단바를 따라 옮길 수 있습니다. 모드 설정에서 따로 켜고 끌 수 있습니다.
 - 전투 중 사용한 카드와 포션을 격자형 사용 기록 탭으로 볼 수 있습니다.
 - 사용 기록 탭에서 특정 항목을 클릭하면 해당 스냅샷으로 이동합니다.
 - 카드 선택창을 선택적으로 undo/redo 체크포인트에 포함할 수 있으며 기본값은 켜짐입니다.
-- 모드 설정에서 최대 스냅샷 수, 사용 기록 탭 표시 여부, 카드 선택창 체크포인트 사용 여부, M4/M5 조작 추가 여부, 화면 버튼 표시와 위치 초기화를 조절할 수 있습니다.
+- 모드 설정에서 최대 스냅샷 수, 사용 기록 탭 표시 여부, 카드 선택창 체크포인트 사용 여부, M4/M5 조작 추가 여부, 되돌리기 / 다시 실행 버튼과 층 다시 시작 버튼의 표시 여부(각각 따로), 버튼 위치 초기화를 조절할 수 있습니다.
 - 사용자에게 표시되는 모드 문구는 영어, 한국어, 일본어, 중국어 간체, 중국어 번체 언어 파일로 분리되어 있습니다.
 
 ### 멀티플레이어 정책

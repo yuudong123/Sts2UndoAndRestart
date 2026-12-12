@@ -7,7 +7,6 @@
 | `MainFile.cs` | 모드 초기화 진입점입니다. Harmony 패치를 등록하고 설정을 로드하며 전투 이벤트를 구독합니다. |
 | `UndoRedoPatches.cs` | Harmony 패치 모음입니다. 키보드 및 선택형 M4/M5 입력, 액션 경계, 입력 설정, 사용 기록, 비동기 카드 VFX 소유권 등록을 담당합니다. |
 | `ModSettingsPanelPatch.cs` | 모드 정보 화면에 스냅샷 개수, 사용 기록 탭 표시, 카드 선택창 체크포인트, M4/M5 조작 설정 UI를 추가합니다. |
-| `FeatureAnnouncement.cs` | 메인 메뉴 준비 후 최초 1회 기능 안내창을 표시하고 확인 여부를 저장합니다. |
 | `NecrobinderVfxSafetyPatches.cs` | `NNecrobinderVfx`의 머리 표시와 낫불꽃 콜백을 안전하게 처리합니다. 복원 중 이미 정리된 Godot 노드 때문에 VFX 콜백이 예외를 내지 않게 막습니다. |
 
 ## 스냅샷 엔진

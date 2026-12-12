@@ -7,7 +7,6 @@
 | `MainFile.cs` | Mod initialization entry point. Registers Harmony patches, loads config, and subscribes to combat events. |
 | `UndoRedoPatches.cs` | Central Harmony patch collection. Handles keyboard and optional M4/M5 input, action boundaries, input settings, history entries, and registration of asynchronous card VFX ownership. |
 | `ModSettingsPanelPatch.cs` | Adds snapshot count, action-history visibility, card-selection checkpoint, and M4/M5 control settings to the mod info screen. |
-| `FeatureAnnouncement.cs` | Shows the one-time feature announcement after the main menu becomes ready and persists its acknowledgement. |
 | `NecrobinderVfxSafetyPatches.cs` | Patches `NNecrobinderVfx` head visibility and scythe flame callbacks so disposed Godot nodes do not throw during restore cleanup. |
 
 ## Snapshot Engine
