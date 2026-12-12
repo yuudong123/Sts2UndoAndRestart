@@ -12,7 +12,13 @@ internal static class UndoAndRestartConfig
     public static bool ShowActionHistoryOverlay { get; private set; } = true;
     public static bool IncludeCardChoiceSnapshots { get; private set; } = true;
     public static bool EnableMouseSideButtons { get; private set; }
+    /// <summary>On-screen Undo / Redo buttons in combat.</summary>
     public static bool EnableScreenButtons { get; private set; } = true;
+    /// <summary>
+    /// Restart Floor button in the top bar. Up to 0.115.0.2 EnableScreenButtons showed it too,
+    /// so a config without this key keeps that choice.
+    /// </summary>
+    public static bool EnableRestartButton { get; private set; } = true;
     /// <summary>Dragged Undo button position as a fraction of the viewport; null = beside the energy orb.</summary>
     public static Vector2? ScreenUndoButtonPosition { get; private set; }
     public static Vector2? ScreenRedoButtonPosition { get; private set; }
@@ -23,7 +29,6 @@ internal static class UndoAndRestartConfig
     /// covered the icons after the screen width changed; that value is ignored.)
     /// </summary>
     public static float? ScreenRestartButtonOffset { get; private set; }
-    public static bool HasAcknowledgedFeatureAnnouncement { get; private set; }
 
     public static void Load()
     {
@@ -42,11 +47,10 @@ internal static class UndoAndRestartConfig
             IncludeCardChoiceSnapshots = settings?.IncludeCardChoiceSnapshots ?? true;
             EnableMouseSideButtons = settings?.EnableMouseSideButtons ?? false;
             EnableScreenButtons = settings?.EnableScreenButtons ?? true;
+            EnableRestartButton = settings?.EnableRestartButton ?? EnableScreenButtons;
             ScreenUndoButtonPosition = ToVector(settings?.ScreenUndoButtonPosition);
             ScreenRedoButtonPosition = ToVector(settings?.ScreenRedoButtonPosition);
             ScreenRestartButtonOffset = settings?.ScreenRestartButtonOffset is { } offset && float.IsFinite(offset) ? Math.Max(0f, offset) : null;
-            HasAcknowledgedFeatureAnnouncement =
-                settings?.HasAcknowledgedFeatureAnnouncement ?? false;
         }
         catch (Exception ex)
         {
@@ -56,10 +60,10 @@ internal static class UndoAndRestartConfig
             IncludeCardChoiceSnapshots = true;
             EnableMouseSideButtons = false;
             EnableScreenButtons = true;
+            EnableRestartButton = true;
             ScreenUndoButtonPosition = null;
             ScreenRedoButtonPosition = null;
             ScreenRestartButtonOffset = null;
-            HasAcknowledgedFeatureAnnouncement = false;
         }
     }
 
@@ -68,18 +72,21 @@ internal static class UndoAndRestartConfig
         bool showActionHistoryOverlay,
         bool includeCardChoiceSnapshots,
         bool enableMouseSideButtons,
-        bool enableScreenButtons)
+        bool enableScreenButtons,
+        bool enableRestartButton)
     {
         int oldSnapshotLimit = SnapshotLimit;
         bool oldShowActionHistoryOverlay = ShowActionHistoryOverlay;
         bool oldIncludeCardChoiceSnapshots = IncludeCardChoiceSnapshots;
         bool oldEnableMouseSideButtons = EnableMouseSideButtons;
         bool oldEnableScreenButtons = EnableScreenButtons;
+        bool oldEnableRestartButton = EnableRestartButton;
         SnapshotLimit = Math.Max(0, snapshotLimit);
         ShowActionHistoryOverlay = showActionHistoryOverlay;
         IncludeCardChoiceSnapshots = includeCardChoiceSnapshots;
         EnableMouseSideButtons = enableMouseSideButtons;
         EnableScreenButtons = enableScreenButtons;
+        EnableRestartButton = enableRestartButton;
         if (Save())
         {
             return true;
@@ -90,6 +97,7 @@ internal static class UndoAndRestartConfig
         IncludeCardChoiceSnapshots = oldIncludeCardChoiceSnapshots;
         EnableMouseSideButtons = oldEnableMouseSideButtons;
         EnableScreenButtons = oldEnableScreenButtons;
+        EnableRestartButton = oldEnableRestartButton;
         return false;
     }
 
@@ -147,18 +155,6 @@ internal static class UndoAndRestartConfig
         return value is { } v ? new[] { v.X, v.Y } : null;
     }
 
-    public static bool AcknowledgeFeatureAnnouncement()
-    {
-        HasAcknowledgedFeatureAnnouncement = true;
-        if (Save())
-        {
-            return true;
-        }
-
-        HasAcknowledgedFeatureAnnouncement = false;
-        return false;
-    }
-
     public static string LimitRangeText => UndoText.LimitRangeText;
 
     private static bool Save()
@@ -173,10 +169,10 @@ internal static class UndoAndRestartConfig
                 IncludeCardChoiceSnapshots = IncludeCardChoiceSnapshots,
                 EnableMouseSideButtons = EnableMouseSideButtons,
                 EnableScreenButtons = EnableScreenButtons,
+                EnableRestartButton = EnableRestartButton,
                 ScreenUndoButtonPosition = FromVector(ScreenUndoButtonPosition),
                 ScreenRedoButtonPosition = FromVector(ScreenRedoButtonPosition),
                 ScreenRestartButtonOffset = ScreenRestartButtonOffset,
-                HasAcknowledgedFeatureAnnouncement = HasAcknowledgedFeatureAnnouncement,
             }, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(ConfigPath, json);
             return true;
@@ -195,9 +191,9 @@ internal static class UndoAndRestartConfig
         public bool IncludeCardChoiceSnapshots { get; set; } = true;
         public bool EnableMouseSideButtons { get; set; }
         public bool EnableScreenButtons { get; set; } = true;
+        public bool? EnableRestartButton { get; set; }
         public float[]? ScreenUndoButtonPosition { get; set; }
         public float[]? ScreenRedoButtonPosition { get; set; }
         public float? ScreenRestartButtonOffset { get; set; }
-        public bool HasAcknowledgedFeatureAnnouncement { get; set; }
     }
 }

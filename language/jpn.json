@@ -8,7 +8,8 @@
   "show_history_tab": "右上に行動履歴タブを表示",
   "include_card_choice_snapshots": "カード選択画面をスナップショットに含める",
   "enable_mouse_side_buttons": "マウスサイドボタン操作を追加（M4：元に戻す / M5：やり直す）",
-  "enable_screen_buttons": "「元に戻す / やり直す / 再スタート」ボタンを表示（ドラッグで移動）",
+  "enable_screen_buttons": "戦闘中に「元に戻す / やり直す」ボタンを表示（ドラッグで移動）",
+  "enable_restart_button": "トップバーに「フロアを再スタート」ボタンを表示（長押しで移動）",
   "reset_screen_button_positions": "位置をリセット",
   "save": "保存",
   "save_failed": "設定を保存できませんでした。",
@@ -35,8 +36,5 @@
   "kind_potion": "ポーション",
   "kind_discard": "破棄",
   "kind_turn": "ターン",
-  "kind_action": "行動",
-  "feature_announcement_title": "Undo And Restartの新機能",
-  "feature_announcement_body": "カード選択画面を元に戻す・やり直すの履歴に含められるようになりました。\n\nこの機能はMOD設定で有効または無効にできます。",
-  "feature_announcement_confirm": "確認"
+  "kind_action": "行動"
 }

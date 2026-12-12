@@ -117,7 +117,7 @@ internal static class TopBarRestartButton
             return;
         }
 
-        button.Visible = UndoAndRestartConfig.EnableScreenButtons &&
+        button.Visible = UndoAndRestartConfig.EnableRestartButton &&
                          RunManager.Instance.NetService.Type == NetGameType.Singleplayer;
         button.TooltipText = UndoText.RestartButtonTooltip;
         if (button.GetNodeOrNull<Label>("Visuals/Label") is { } label)

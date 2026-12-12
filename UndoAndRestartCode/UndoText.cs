@@ -23,6 +23,7 @@ internal static class UndoText
     public static string IncludeCardChoiceSnapshots => Get("include_card_choice_snapshots");
     public static string EnableMouseSideButtons => Get("enable_mouse_side_buttons");
     public static string EnableScreenButtons => Get("enable_screen_buttons");
+    public static string EnableRestartButton => Get("enable_restart_button");
     public static string ResetScreenButtonPositions => Get("reset_screen_button_positions");
     public static string Save => Get("save");
     public static string SaveFailed => Get("save_failed");
@@ -40,9 +41,6 @@ internal static class UndoText
     public static string Redo => Get("redo");
     public static string CardChoice => Get("card_choice");
     public static string NoCardSelected => Get("no_card_selected");
-    public static string FeatureAnnouncementTitle => Get("feature_announcement_title");
-    public static string FeatureAnnouncementBody => Get("feature_announcement_body");
-    public static string FeatureAnnouncementConfirm => Get("feature_announcement_confirm");
 
     public static string Turn(int turnNumber)
     {
