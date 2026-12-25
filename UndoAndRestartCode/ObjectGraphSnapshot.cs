@@ -19,26 +19,33 @@ internal sealed class ObjectGraphSnapshot
     private static readonly MethodInfo MemberwiseCloneMethod =
         typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic)!;
     // Capture walks hundreds of models per snapshot. Cache the per-type field
-    // list (already filtered) and the collection classification so reflection
-    // metadata is resolved once per type instead of once per object.
+    // list (already filtered) so reflection metadata is resolved once per type
+    // instead of once per object.
     private static readonly Dictionary<Type, FieldInfo[]> FieldCache = new();
-    private static readonly Dictionary<Type, bool> CollectionTypeCache = new();
     private readonly object _root;
-    private readonly Dictionary<FieldInfo, object?> _values = new();
+    private readonly FieldInfo[] _fields;
+    private readonly object?[] _values;
 
-    private ObjectGraphSnapshot(object root)
+    private ObjectGraphSnapshot(object root, List<AbstractModel>? referencedModels)
     {
         _root = root;
+        _fields = SnapshotFields(root.GetType());
+        _values = new object?[_fields.Length];
         Dictionary<object, object> visited = new(ReferenceEqualityComparer.Instance);
-        foreach (FieldInfo field in SnapshotFields(root.GetType()))
+        for (int i = 0; i < _fields.Length; i++)
         {
-            _values[field] = Clone(field.GetValue(root), root, visited);
+            _values[i] = Clone(_fields[i].GetValue(root), root, visited, referencedModels);
         }
     }
 
-    public static ObjectGraphSnapshot Capture(object root)
+    /// <summary>
+    /// Mutable models that the root's graph points to are kept by reference, so they
+    /// need snapshots of their own; they are added to <paramref name="referencedModels"/>
+    /// (possibly more than once).
+    /// </summary>
+    public static ObjectGraphSnapshot Capture(object root, List<AbstractModel>? referencedModels = null)
     {
-        return new ObjectGraphSnapshot(root);
+        return new ObjectGraphSnapshot(root, referencedModels);
     }
 
     public void Restore(object root)
@@ -50,8 +57,10 @@ internal sealed class ObjectGraphSnapshot
         }
 
         Dictionary<object, object> visited = new(ReferenceEqualityComparer.Instance);
-        foreach ((FieldInfo field, object? captured) in _values)
+        for (int i = 0; i < _fields.Length; i++)
         {
+            FieldInfo field = _fields[i];
+            object? captured = _values[i];
             object? current = field.GetValue(root);
             if (ReferenceEquals(current, captured))
             {
@@ -65,7 +74,14 @@ internal sealed class ObjectGraphSnapshot
 
             try
             {
-                field.SetValue(root, Clone(captured, root, visited));
+                object? value = Clone(captured, root, visited);
+                field.SetValue(root, value);
+                if (value is DynamicVarSet vars && root is AbstractModel model)
+                {
+                    // DynamicVarSet.Clone computes CalculatedVar bases from the set the
+                    // model holds at that moment, which was still the abandoned one.
+                    vars.InitializeWithOwner(model);
+                }
             }
             catch (Exception ex)
             {
@@ -81,93 +97,20 @@ internal sealed class ObjectGraphSnapshot
         return Clone(value, owner, new Dictionary<object, object>(ReferenceEqualityComparer.Instance));
     }
 
-    public static IReadOnlyCollection<AbstractModel> FindReferencedModels(object root)
-    {
-        HashSet<AbstractModel> models = new(ReferenceEqualityComparer.Instance);
-        HashSet<object> visited = new(ReferenceEqualityComparer.Instance);
-        Stack<object?> pending = new(
-            SnapshotFields(root.GetType())
-                .Select(field => field.GetValue(root)));
-
-        while (pending.Count > 0)
-        {
-            object? value = pending.Pop();
-            if (value == null)
-            {
-                continue;
-            }
-
-            if (value is AbstractModel model)
-            {
-                if (model.IsMutable)
-                {
-                    models.Add(model);
-                }
-
-                continue;
-            }
-
-            Type type = value.GetType();
-            if (IsAtomic(type) || IsIdentity(value) || ShouldPreserveReference(value) || !visited.Add(value))
-            {
-                continue;
-            }
-
-            if (value is IDictionary dictionary)
-            {
-                foreach (DictionaryEntry entry in dictionary)
-                {
-                    pending.Push(entry.Key);
-                    pending.Push(entry.Value);
-                }
-
-                continue;
-            }
-
-            if (value is IEnumerable enumerable && IsCollectionType(type))
-            {
-                foreach (object? item in enumerable)
-                {
-                    pending.Push(item);
-                }
-
-                continue;
-            }
-
-            foreach (FieldInfo field in SnapshotFields(type))
-            {
-                pending.Push(field.GetValue(value));
-            }
-        }
-
-        return models;
-    }
-
-    private static bool IsCollectionType(Type type)
-    {
-        if (CollectionTypeCache.TryGetValue(type, out bool cached))
-        {
-            return cached;
-        }
-
-        bool isCollection = type.IsArray ||
-                            typeof(IList).IsAssignableFrom(type) ||
-                            type.GetInterfaces().Any(interfaceType =>
-                                interfaceType.IsGenericType &&
-                                (interfaceType.GetGenericTypeDefinition() == typeof(ICollection<>) ||
-                                 interfaceType.GetGenericTypeDefinition() == typeof(IReadOnlyCollection<>)));
-        CollectionTypeCache[type] = isCollection;
-        return isCollection;
-    }
-
     private static object? Clone(
         object? value,
         object? owner,
-        Dictionary<object, object> visited)
+        Dictionary<object, object> visited,
+        List<AbstractModel>? referencedModels = null)
     {
         if (value == null)
         {
             return null;
+        }
+
+        if (value is AbstractModel { IsMutable: true } referencedModel)
+        {
+            referencedModels?.Add(referencedModel);
         }
 
         Type type = value.GetType();
@@ -205,7 +148,7 @@ internal sealed class ObjectGraphSnapshot
             visited[value] = copy;
             for (int i = 0; i < source.Length; i++)
             {
-                copy.SetValue(Clone(source.GetValue(i), owner, visited), i);
+                copy.SetValue(Clone(source.GetValue(i), owner, visited, referencedModels), i);
             }
 
             return copy;
@@ -217,13 +160,15 @@ internal sealed class ObjectGraphSnapshot
             visited[value] = copy;
             foreach (DictionaryEntry entry in dictionary)
             {
-                copy.Add(Clone(entry.Key, owner, visited)!, Clone(entry.Value, owner, visited));
+                copy.Add(
+                    Clone(entry.Key, owner, visited, referencedModels)!,
+                    Clone(entry.Value, owner, visited, referencedModels));
             }
 
             return copy;
         }
 
-        if (TryCloneSet(value, type, owner, visited, out object? setCopy))
+        if (TryCloneSet(value, type, owner, visited, referencedModels, out object? setCopy))
         {
             return setCopy;
         }
@@ -234,19 +179,20 @@ internal sealed class ObjectGraphSnapshot
             visited[value] = copy;
             foreach (object? item in list)
             {
-                copy.Add(Clone(item, owner, visited));
+                copy.Add(Clone(item, owner, visited, referencedModels));
             }
 
             return copy;
         }
 
-        return CloneObjectByFields(value, owner, visited);
+        return CloneObjectByFields(value, owner, visited, referencedModels);
     }
 
     private static object CloneObjectByFields(
         object value,
         object? owner,
-        Dictionary<object, object> visited)
+        Dictionary<object, object> visited,
+        List<AbstractModel>? referencedModels)
     {
         Type type = value.GetType();
         object clone = MemberwiseCloneMethod.Invoke(value, null)!;
@@ -254,7 +200,7 @@ internal sealed class ObjectGraphSnapshot
         foreach (FieldInfo field in SnapshotFields(type))
         {
             object? child = field.GetValue(value);
-            object? childClone = Clone(child, owner, visited);
+            object? childClone = Clone(child, owner, visited, referencedModels);
             if (ReferenceEquals(child, childClone))
             {
                 continue;
@@ -388,7 +334,8 @@ internal sealed class ObjectGraphSnapshot
                type == typeof(Vector3I) ||
                type == typeof(Vector4) ||
                type == typeof(Color) ||
-               type == typeof(StringName);
+               type == typeof(StringName) ||
+               type == typeof(ModelId);
     }
 
     private static bool IsIdentity(object value)
@@ -485,6 +432,7 @@ internal sealed class ObjectGraphSnapshot
         Type type,
         object? owner,
         Dictionary<object, object> visited,
+        List<AbstractModel>? referencedModels,
         out object? copy)
     {
         copy = null;
@@ -493,12 +441,20 @@ internal sealed class ObjectGraphSnapshot
             return false;
         }
 
+        if (IsAtomic(type.GetGenericArguments()[0]))
+        {
+            // The items need no cloning, so use HashSet's copy constructor.
+            copy = Activator.CreateInstance(type, source)!;
+            visited[source] = copy;
+            return true;
+        }
+
         copy = Activator.CreateInstance(type)!;
         visited[source] = copy;
         MethodInfo add = type.GetMethod("Add")!;
         foreach (object? item in (IEnumerable)source)
         {
-            add.Invoke(copy, new[] { Clone(item, owner, visited) });
+            add.Invoke(copy, new[] { Clone(item, owner, visited, referencedModels) });
         }
 
         return true;

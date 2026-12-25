@@ -1,3 +1,4 @@
+using System.Reflection;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -17,7 +18,6 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Debug;
 using MegaCrit.Sts2.Core.Nodes.Screens.Settings;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
-using MegaCrit.Sts2.Core.Nodes.Vfx.Cards;
 using MegaCrit.Sts2.addons.mega_text;
 
 namespace UndoAndRestartCode;
@@ -237,16 +237,6 @@ internal static class UndoRedoPatches
         ReflectionUtil.Method(typeof(NInputSettingsEntry), "UpdateInput")?.Invoke(__instance, null);
     }
 
-    [HarmonyPatch(typeof(ActionQueueSynchronizer), nameof(ActionQueueSynchronizer.SetCombatState))]
-    [HarmonyPostfix]
-    private static void AfterCombatSynchronizerStateChanged(ActionSynchronizerCombatState combatState)
-    {
-        if (combatState == ActionSynchronizerCombatState.PlayPhase)
-        {
-            UndoRedoManager.RequestPlayerControlReadyCapture("ActionQueueSynchronizer.PlayPhase");
-        }
-    }
-
     [HarmonyPatch(typeof(ActionExecutor), "AfterActionFinished")]
     [HarmonyPostfix]
     private static void AfterQueuedActionFinished(GameAction action)
@@ -285,60 +275,6 @@ internal static class UndoRedoPatches
         }
     }
 
-    [HarmonyPatch(
-        typeof(Cmd),
-        nameof(Cmd.Wait),
-        new[] { typeof(float), typeof(bool) })]
-    [HarmonyPrefix]
-    private static bool BeforeReplayVisualWait(ref Task __result)
-    {
-        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
-        {
-            return true;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
-    [HarmonyPatch(
-        typeof(Cmd),
-        nameof(Cmd.Wait),
-        new[] { typeof(float), typeof(CancellationToken), typeof(bool) })]
-    [HarmonyPrefix]
-    private static bool BeforeReplayVisualCancelableWait(ref Task __result)
-    {
-        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
-        {
-            return true;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
-    [HarmonyPatch(
-        typeof(Cmd),
-        nameof(Cmd.CustomScaledWait),
-        new[]
-        {
-            typeof(float),
-            typeof(float),
-            typeof(bool),
-            typeof(CancellationToken),
-        })]
-    [HarmonyPrefix]
-    private static bool BeforeReplayVisualScaledWait(ref Task __result)
-    {
-        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
-        {
-            return true;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
     [HarmonyPatch(typeof(NItemThrowVfx), nameof(NItemThrowVfx._Ready))]
     [HarmonyPrefix]
     private static bool BeforeReplayItemThrowReady(NItemThrowVfx __instance)
@@ -351,153 +287,6 @@ internal static class UndoRedoPatches
         __instance.Visible = false;
         __instance.QueueFreeSafely();
         return false;
-    }
-
-    [HarmonyPatch(typeof(NCardExhaustQuickVfx), nameof(NCardExhaustQuickVfx.PlayAnimation))]
-    [HarmonyPostfix]
-    private static void TrackQuickExhaustAnimation(
-        NCardExhaustQuickVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardExhaustVfx), nameof(NCardExhaustVfx.PlayAnimation))]
-    [HarmonyPostfix]
-    private static void TrackExhaustAnimation(
-        NCardExhaustVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardExhaustVfx), "DelayedFree")]
-    [HarmonyPostfix]
-    private static void TrackExhaustDelayedFree(
-        NCardExhaustVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardRemoveVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackRemoveAnimation(
-        NCardRemoveVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformShineVfx), nameof(NCardTransformShineVfx.PlayUntilCardUpdate))]
-    [HarmonyPostfix]
-    private static void TrackTransformUntilUpdate(
-        NCardTransformShineVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformShineVfx), nameof(NCardTransformShineVfx.PlayShineAndReveal))]
-    [HarmonyPostfix]
-    private static void TrackTransformReveal(
-        NCardTransformShineVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformShineVfx), "AnimatingCardScale")]
-    [HarmonyPostfix]
-    private static void TrackTransformScale(
-        NCardTransformShineVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardFlyVfx), "PlayAnim")]
-    [HarmonyPostfix]
-    private static void TrackCardFlyAnimation(
-        NCardFlyVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardFlyShuffleVfx), "PlayAnim")]
-    [HarmonyPostfix]
-    private static void TrackCardShuffleAnimation(
-        NCardFlyShuffleVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTrailVfx), nameof(NCardTrailVfx.FadeOut))]
-    [HarmonyPostfix]
-    private static void TrackCardTrailFade(
-        NCardTrailVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardFlyPowerVfx), nameof(NCardFlyPowerVfx.PlayAnim))]
-    [HarmonyPostfix]
-    private static void TrackCardFlyPowerAnimation(
-        NCardFlyPowerVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardEnchantVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackCardEnchantAnimation(
-        NCardEnchantVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackCardTransformAnimation(
-        NCardTransformVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardUpgradeVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackCardUpgradeAnimation(
-        NCardUpgradeVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardSmithVfx), "PlayAnimation", new Type[] { })]
-    [HarmonyPostfix]
-    private static void TrackCardSmithAnimation(
-        NCardSmithVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(
-        typeof(NCardSmithVfx),
-        "PlayAnimation",
-        new[] { typeof(IEnumerable<CardModel>) })]
-    [HarmonyPostfix]
-    private static void TrackCardSmithCollectionAnimation(
-        NCardSmithVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
     }
 
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromChooseACardScreen),
@@ -639,6 +428,8 @@ internal static class UndoRedoPatches
         CardChoiceCheckpointService.OnHookChoiceBegun(__instance);
     }
 
+    // End-of-turn choices (Stampede auto-playing an Attack that opens one) are left
+    // unrecorded on purpose: interrupting one would end the game's combat turn loop.
     [HarmonyPatch(typeof(CombatManager), "SetupPlayerTurn")]
     [HarmonyPrefix]
     private static void BeforeSetupPlayerTurn(
@@ -655,38 +446,6 @@ internal static class UndoRedoPatches
     [HarmonyPatch(typeof(CombatManager), "SetupPlayerTurn")]
     [HarmonyPostfix]
     private static void AfterSetupPlayerTurn(
-        HookChoiceRecording? __state,
-        ref Task __result)
-    {
-        if (__state != null)
-        {
-            __result =
-                CardChoiceCheckpointService.TrackHookChoiceRecordingAsync(
-                    __result,
-                    __state);
-        }
-    }
-
-    [HarmonyPatch(
-        typeof(CombatManager),
-        "EndPlayerTurnPhaseOneInternal",
-        new Type[] { })]
-    [HarmonyPrefix]
-    private static void BeforeEndPlayerTurnPhaseOne(
-        CombatManager __instance,
-        out HookChoiceRecording? __state)
-    {
-        __state =
-            CardChoiceCheckpointService.BeginTurnEndChoiceRecording(
-                __instance);
-    }
-
-    [HarmonyPatch(
-        typeof(CombatManager),
-        "EndPlayerTurnPhaseOneInternal",
-        new Type[] { })]
-    [HarmonyPostfix]
-    private static void AfterEndPlayerTurnPhaseOne(
         HookChoiceRecording? __state,
         ref Task __result)
     {
@@ -797,7 +556,7 @@ internal static class UndoRedoPatches
         // Ending the turn is a new action. Without this, ending the turn after an
         // undo kept the old redo branch: the next turn-start capture was discarded
         // as "inside redo history" and redo jumped back to the abandoned timeline.
-        // Choice replay never runs EndPlayerTurnAction (it calls the phase directly).
+        // Choice replay never runs EndPlayerTurnAction.
         if (!CardChoiceCheckpointService.HasActiveChoice)
         {
             UndoRedoManager.BeginBranchFromCurrentCheckpoint();
@@ -806,7 +565,6 @@ internal static class UndoRedoPatches
         // No postfix capture: EndPlayerTurnAction only marks the player ready. A
         // snapshot here would create a non-playable redo point before the next
         // player-control snapshot.
-        UndoRedoManager.PrepareNextTurnStartEntry();
     }
 
     private static ActionHistoryEntry? CreateCardEntry(PlayCardAction action)
@@ -874,5 +632,39 @@ internal static class UndoRedoPatches
     {
         return CombatManager.Instance.DebugOnlyGetState()?.GetCreature(targetId)?.LogName ??
                UndoText.NoTarget;
+    }
+}
+
+/// <summary>Skips the game's timed waits while a card-choice replay runs up to its target choice.</summary>
+[HarmonyPatch]
+internal static class ReplayWaitPatches
+{
+    [HarmonyTargetMethods]
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return AccessTools.Method(
+            typeof(Cmd),
+            nameof(Cmd.Wait),
+            new[] { typeof(float), typeof(bool) });
+        yield return AccessTools.Method(
+            typeof(Cmd),
+            nameof(Cmd.Wait),
+            new[] { typeof(float), typeof(CancellationToken), typeof(bool) });
+        yield return AccessTools.Method(
+            typeof(Cmd),
+            nameof(Cmd.CustomScaledWait),
+            new[] { typeof(float), typeof(float), typeof(bool), typeof(CancellationToken) });
+    }
+
+    [HarmonyPrefix]
+    private static bool BeforeReplayVisualWait(ref Task __result)
+    {
+        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
+        {
+            return true;
+        }
+
+        __result = Task.CompletedTask;
+        return false;
     }
 }

@@ -72,7 +72,7 @@ internal static class FloorRestartService
             return false;
         }
 
-        if (HasPendingRestartWork(runManager))
+        if (HasPendingRestartWork())
         {
             reason = "while a game action is in progress";
             return false;
@@ -112,10 +112,9 @@ internal static class FloorRestartService
         }
 
         // Card plays and enemy turns keep going behind the popup; give them a moment.
-        SceneTree tree = NGame.Instance!.GetTree();
         for (int frame = 0; frame < 180 && !CanRestart(out _); frame++)
         {
-            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await GodotFrames.NextProcessFrameAsync();
         }
 
         HandleQuickRestartKey();
@@ -123,41 +122,15 @@ internal static class FloorRestartService
 
     private static async Task DoQuickRestart()
     {
-        if (_isRestarting)
-        {
-            return;
-        }
-
-        RunManager runManager = RunManager.Instance;
-        if (!runManager.IsInProgress)
-        {
-            return;
-        }
-
-        if (runManager.NetService.Type != NetGameType.Singleplayer)
-        {
-            MainFile.Logger.Info("Quick restart aborted because the run is not singleplayer.");
-            return;
-        }
-
-        if (HasPendingRestartWork(runManager))
-        {
-            MainFile.Logger.Info("Quick restart aborted because a game action is in progress.");
-            return;
-        }
-
+        // HandleQuickRestartKey has just checked CanRestart in this synchronous call.
         _isRestarting = true;
-        NGame? game = NGame.Instance;
+        RunManager runManager = RunManager.Instance;
+        NGame game = NGame.Instance!;
         bool fadedOut = false;
+        bool hasUsableRun = true;
         MainFile.Logger.Info("F5 quick restart triggered.");
         try
         {
-            if (game == null)
-            {
-                MainFile.Logger.Warn("Quick restart aborted because NGame is unavailable.");
-                return;
-            }
-
             if (SaveManager.Instance.CurrentRunSaveTask != null)
             {
                 await SaveManager.Instance.CurrentRunSaveTask;
@@ -184,8 +157,8 @@ internal static class FloorRestartService
             NRunMusicController.Instance?.StopMusic();
             await game.Transition.FadeOut(0.8f, FadeTransitionPath);
             fadedOut = true;
+            hasUsableRun = false;
             runManager.CleanUp(graceful: true);
-            CombatRuntimeStateCleanup.ClearCombatTurnFlags();
 
             RunState runState = RunState.FromSerializable(save);
             await runManager.SetUpSavedSingleplayer(runState, save);
@@ -216,18 +189,33 @@ internal static class FloorRestartService
             // dropped that recording, so the choice had no checkpoint to undo to.
             UndoRedoManager.Reset();
             await runManager.LoadIntoLatestMapCoord(restoredRoom);
+            hasUsableRun = true;
             RestoreEnemyPositions(savedEnemyPositions);
             RestoreMapDrawings(savedDrawings);
             await game.Transition.FadeIn(0.8f, FadeTransitionPath);
             fadedOut = false;
-            await RestoreMapMarker(game, runState);
-            CombatRuntimeStateCleanup.ClearCombatTurnFlags();
+            await RestoreMapMarker(runState);
             MainFile.Logger.Info("F5 quick restart complete.");
         }
         catch (Exception ex)
         {
             MainFile.Logger.Error($"F5 quick restart failed: {ex}");
-            if (fadedOut && game != null && GodotObject.IsInstanceValid(game))
+            if (!hasUsableRun && GodotObject.IsInstanceValid(game))
+            {
+                // The save on disk is untouched, so the player can press Continue there.
+                try
+                {
+                    await game.ReturnToMainMenu();
+                    // The main menu fades itself in.
+                    fadedOut = false;
+                }
+                catch (Exception menuException)
+                {
+                    MainFile.Logger.Error($"Failed to return to the main menu after quick restart failure: {menuException}");
+                }
+            }
+
+            if (fadedOut && GodotObject.IsInstanceValid(game))
             {
                 try
                 {
@@ -245,17 +233,11 @@ internal static class FloorRestartService
         }
     }
 
-    private static bool HasPendingRestartWork(RunManager runManager)
+    private static bool HasPendingRestartWork()
     {
-        bool hasImmediateAction = !runManager.ActionQueueSet.IsEmpty ||
-                                  runManager.ActionExecutor.IsRunning ||
-                                  runManager.ActionExecutor.CurrentlyRunningAction != null;
-        if (!CombatManager.Instance.IsInProgress)
-        {
-            return hasImmediateAction;
-        }
-
-        return CombatRuntimeStateCleanup.HasPendingRuntimeWork();
+        return CombatManager.Instance.IsInProgress
+            ? CombatRuntimeStateCleanup.HasPendingRuntimeWork()
+            : CombatRuntimeStateCleanup.HasImmediateRuntimeWork();
     }
 
     private static SerializableRoom? GetRoomToRestore(SerializableRun save)
@@ -469,7 +451,7 @@ internal static class FloorRestartService
         }
     }
 
-    private static async Task RestoreMapMarker(NGame game, RunState runState)
+    private static async Task RestoreMapMarker(RunState runState)
     {
         if (runState.VisitedMapCoords.Count == 0)
         {
@@ -478,7 +460,7 @@ internal static class FloorRestartService
 
         IReadOnlyList<MapCoord> visitedMapCoords = runState.VisitedMapCoords;
         MapCoord lastCoord = visitedMapCoords[visitedMapCoords.Count - 1];
-        await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
+        await GodotFrames.NextProcessFrameAsync();
         NMapScreen.Instance?.InitMarker(lastCoord);
     }
 }

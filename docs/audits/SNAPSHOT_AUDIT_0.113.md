@@ -142,11 +142,9 @@ restart and multiplayer blocking.
   restore, so the beta build must be rebuilt for 0.115. The hook-action hold
   (`ActionQueueSet._isHoldingHookActions`) is released by the game on
   `PlayPhase` / `NotPlayPhase`, which every restore sets.
-- The turn-end choice replay (`ReplayTurnEndAsync`) now enters
-  `PreEndTurnPhaseOne` and then `EndTurnPhaseOne`, as
-  `CombatManager.AfterAllPlayersReadyToEndTurn` does. No 0.115 card, relic or
-  power opens a player choice from an end-of-turn hook (Well-Laid Plans keeps
-  the whole hand through `ShouldFlush`), so this path has no headless test.
+- Stampede can auto-play an Attack that opens a choice at end of turn. The mod
+  keeps no checkpoint for it, and undo is blocked until it is answered, because
+  interrupting it would end the combat turn loop.
 - Melodies are now read from the combat history (`MelodiesLostEntry` marks a
   reset); the history is part of the snapshot, so no change was needed.
 - All 213 Harmony targets and reflected names resolve as on 0.114.0.
@@ -182,3 +180,18 @@ restart and multiplayer blocking.
   (`EnableRestartButton`). Configs saved before it inherit
   `EnableScreenButtons`, which used to hide both. The one-time feature
   announcement on the main menu was removed.
+- Mod 0.115.0.4: `RunState._allCards` also holds cards that are in no pile (a
+  card waiting as a reward, a card stolen by Thieving Hopper). Restore cleared
+  the owner of such cards, so they could no longer be given back. It now clears
+  the owner only of cards in a live pile that the snapshot did not capture.
+  Checked by `floating-card` and `stolen-card`, which failed on 0.115.0.3.
+- Mod 0.115.0.4: the first turn made two identical snapshots, so undo was
+  offered before the first action. The capture on `SetCombatState(PlayPhase)`
+  was removed; `TurnStarted` and `PlayerActionsDisabledChanged` cover it.
+  Checked by `first-turn-snapshot`, which failed on 0.115.0.3.
+- Mod 0.115.0.4: snapshots store field values in arrays that share one field
+  list per type, and referenced models are collected during the clone walk. In
+  `perf-snapshots` (244 cards, 300 snapshots) the history takes 161 MB instead
+  of 325 MB and a capture 2.5 ms instead of 4.4 ms (median).
+- Headless suite on 0.115.0: 47 scenarios, no failed check. The 0.111 build was
+  only load-tested.

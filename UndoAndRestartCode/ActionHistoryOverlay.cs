@@ -79,14 +79,6 @@ internal static class ActionHistoryOverlay
         StyleBoxFlat panelStyle = new()
         {
             BgColor = new Color(0.045f, 0.052f, 0.062f, 0.94f),
-            BorderWidthLeft = 0,
-            BorderWidthTop = 0,
-            BorderWidthRight = 0,
-            BorderWidthBottom = 0,
-            CornerRadiusTopLeft = 0,
-            CornerRadiusTopRight = 0,
-            CornerRadiusBottomLeft = 0,
-            CornerRadiusBottomRight = 0,
         };
         _panel.AddThemeStyleboxOverride("panel", panelStyle);
 
@@ -158,22 +150,18 @@ internal static class ActionHistoryOverlay
             _panel.Visible = false;
             _tabButton.Visible = false;
             _isOpen = false;
+            ClearContent();
             return;
         }
 
         _tabButton.Visible = true;
         _panel.Visible = _isOpen;
         _tabButton.Text = _isOpen ? UndoText.Close : UndoText.ActionHistory;
-        ApplyGameFont(_tabButton, FontType.Bold);
+        UiStyle.ApplyGameFont(_tabButton, FontType.Bold);
+        ClearContent();
         if (!_isOpen)
         {
             return;
-        }
-
-        foreach (Node child in _content.GetChildren().ToList())
-        {
-            _content.RemoveChild(child);
-            child.QueueFreeSafely();
         }
 
         IReadOnlyList<ActionHistoryEntry> entries = UndoRedoManager.GetActionEntries();
@@ -207,6 +195,16 @@ internal static class ActionHistoryOverlay
         if (cursor >= entries[^1].SnapshotIndex)
         {
             TaskHelper.RunSafely(ScrollToBottomAfterLayoutAsync());
+        }
+    }
+
+    /// <summary>Tiles keep card, relic and potion models alive, so a hidden panel holds none.</summary>
+    private static void ClearContent()
+    {
+        foreach (Node child in _content!.GetChildren().ToList())
+        {
+            _content.RemoveChild(child);
+            child.QueueFreeSafely();
         }
     }
 
@@ -259,7 +257,7 @@ internal static class ActionHistoryOverlay
         button.AddThemeColorOverride("font_hover_color", new Color(1f, 0.96f, 0.75f));
         button.AddThemeColorOverride("font_pressed_color", new Color(1f, 0.86f, 0.4f));
         button.AddThemeFontSizeOverride("font_size", 14);
-        ApplyGameFont(button, FontType.Bold);
+        UiStyle.ApplyGameFont(button, FontType.Bold);
     }
 
     private static StyleBoxFlat CreateTabStyle(Color color)
@@ -267,14 +265,6 @@ internal static class ActionHistoryOverlay
         return new StyleBoxFlat
         {
             BgColor = color,
-            BorderWidthLeft = 0,
-            BorderWidthTop = 0,
-            BorderWidthRight = 0,
-            BorderWidthBottom = 0,
-            CornerRadiusTopLeft = 0,
-            CornerRadiusTopRight = 0,
-            CornerRadiusBottomLeft = 0,
-            CornerRadiusBottomRight = 0,
             ContentMarginLeft = 10,
             ContentMarginRight = 10,
             ContentMarginTop = 5,
@@ -298,7 +288,7 @@ internal static class ActionHistoryOverlay
         };
         title.AddThemeFontSizeOverride("font_size", 20);
         title.AddThemeColorOverride("font_color", new Color(1f, 0.91f, 0.66f));
-        ApplyGameFont(title, FontType.Bold);
+        UiStyle.ApplyGameFont(title, FontType.Bold);
 
         Label subtitle = new()
         {
@@ -307,7 +297,7 @@ internal static class ActionHistoryOverlay
         };
         subtitle.AddThemeFontSizeOverride("font_size", 12);
         subtitle.AddThemeColorOverride("font_color", new Color(0.72f, 0.74f, 0.78f));
-        ApplyGameFont(subtitle, FontType.Regular);
+        UiStyle.ApplyGameFont(subtitle, FontType.Regular);
 
         box.AddChild(title);
         box.AddChild(subtitle);
@@ -349,22 +339,14 @@ internal static class ActionHistoryOverlay
             TooltipText = tooltip,
         };
         panel.GuiInput += inputEvent => onInput(inputEvent);
-        panel.MouseEntered += () => SetInitialRowHover(panel, true);
-        panel.MouseExited += () => SetInitialRowHover(panel, false);
+        panel.MouseEntered += () => SetHover(panel, true, 1.025f);
+        panel.MouseExited += () => SetHover(panel, false, 1.025f);
 
-        StyleBoxFlat style = new()
-        {
-            BgColor = current ? new Color(0.2f, 0.17f, 0.08f, 0.95f) : new Color(0.07f, 0.078f, 0.09f, 0.88f),
-            BorderColor = current ? new Color(1f, 0.86f, 0.33f) : new Color(0.32f, 0.34f, 0.38f, 0.9f),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 0,
-            CornerRadiusTopRight = 0,
-            CornerRadiusBottomLeft = 0,
-            CornerRadiusBottomRight = 0,
-        };
+        StyleBoxFlat style = UiStyle.CreateFlatStyle(
+            current ? new Color(0.2f, 0.17f, 0.08f, 0.95f) : new Color(0.07f, 0.078f, 0.09f, 0.88f),
+            current ? new Color(1f, 0.86f, 0.33f) : new Color(0.32f, 0.34f, 0.38f, 0.9f),
+            borderWidth: 1,
+            cornerRadius: 0);
         panel.AddThemeStyleboxOverride("panel", style);
 
         Label label = new()
@@ -377,7 +359,7 @@ internal static class ActionHistoryOverlay
         };
         label.AddThemeFontSizeOverride("font_size", 12);
         label.AddThemeColorOverride("font_color", current ? new Color(1f, 0.9f, 0.45f) : new Color(0.78f, 0.8f, 0.84f));
-        ApplyGameFont(label, FontType.Bold);
+        UiStyle.ApplyGameFont(label, FontType.Bold);
         panel.AddChild(label);
         return panel;
     }
@@ -403,7 +385,7 @@ internal static class ActionHistoryOverlay
         };
         label.AddThemeFontSizeOverride("font_size", 13);
         label.AddThemeColorOverride("font_color", new Color(0.93f, 0.82f, 0.5f));
-        ApplyGameFont(label, FontType.Bold);
+        UiStyle.ApplyGameFont(label, FontType.Bold);
         HSeparator right = new()
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
@@ -451,22 +433,14 @@ internal static class ActionHistoryOverlay
             TooltipText = $"{entry.Title}\n{entry.Detail}\n{UndoText.Snapshot(entry.SnapshotIndex)}",
         };
         panel.GuiInput += inputEvent => OnTileInput(inputEvent, entry.SnapshotIndex);
-        panel.MouseEntered += () => SetTileHover(panel, true);
-        panel.MouseExited += () => SetTileHover(panel, false);
+        panel.MouseEntered += () => SetHover(panel, true, 1.03f);
+        panel.MouseExited += () => SetHover(panel, false, 1.03f);
 
-        StyleBoxFlat tileStyle = new()
-        {
-            BgColor = current ? new Color(0.24f, 0.19f, 0.08f, 0.96f) : new Color(0.085f, 0.094f, 0.108f, 0.9f),
-            BorderColor = current ? new Color(1f, 0.86f, 0.33f) : GetKindColor(entry.Kind),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 0,
-            CornerRadiusTopRight = 0,
-            CornerRadiusBottomLeft = 0,
-            CornerRadiusBottomRight = 0,
-        };
+        StyleBoxFlat tileStyle = UiStyle.CreateFlatStyle(
+            current ? new Color(0.24f, 0.19f, 0.08f, 0.96f) : new Color(0.085f, 0.094f, 0.108f, 0.9f),
+            current ? new Color(1f, 0.86f, 0.33f) : GetKindColor(entry.Kind),
+            borderWidth: 1,
+            cornerRadius: 0);
         panel.AddThemeStyleboxOverride("panel", tileStyle);
 
         VBoxContainer box = new()
@@ -487,17 +461,17 @@ internal static class ActionHistoryOverlay
         };
         title.AddThemeFontSizeOverride("font_size", 10);
         title.AddThemeColorOverride("font_color", Colors.White);
-        ApplyGameFont(title, FontType.Regular);
+        UiStyle.ApplyGameFont(title, FontType.Regular);
 
         Label marker = new()
         {
-            Text = current ? $"> {GetKindText(entry.Kind)} <" : (applied ? GetKindText(entry.Kind) : UndoText.Redo),
+            Text = current ? $"> {UndoText.Kind(entry.Kind)} <" : (applied ? UndoText.Kind(entry.Kind) : UndoText.Redo),
             HorizontalAlignment = HorizontalAlignment.Center,
             CustomMinimumSize = new Vector2(TileWidth - 8f, 16f),
         };
         marker.AddThemeFontSizeOverride("font_size", current ? 13 : 10);
         marker.AddThemeColorOverride("font_color", current ? new Color(1f, 0.9f, 0.45f) : GetKindColor(entry.Kind));
-        ApplyGameFont(marker, FontType.Bold);
+        UiStyle.ApplyGameFont(marker, FontType.Bold);
 
         box.AddChild(image);
         box.AddChild(title);
@@ -509,9 +483,7 @@ internal static class ActionHistoryOverlay
 
     private static void OnTileInput(InputEvent inputEvent, int snapshotIndex)
     {
-        if (inputEvent is not InputEventMouseButton mouseButton ||
-            !mouseButton.Pressed ||
-            mouseButton.ButtonIndex != MouseButton.Left)
+        if (!IsLeftClick(inputEvent))
         {
             return;
         }
@@ -522,9 +494,7 @@ internal static class ActionHistoryOverlay
 
     private static void OnQuickRestartInput(InputEvent inputEvent)
     {
-        if (inputEvent is not InputEventMouseButton mouseButton ||
-            !mouseButton.Pressed ||
-            mouseButton.ButtonIndex != MouseButton.Left)
+        if (!IsLeftClick(inputEvent))
         {
             return;
         }
@@ -535,26 +505,20 @@ internal static class ActionHistoryOverlay
         }
     }
 
-    private static void SetTileHover(Control tile, bool isHovered)
+    private static bool IsLeftClick(InputEvent inputEvent)
     {
-        if (!GodotObject.IsInstanceValid(tile))
-        {
-            return;
-        }
-
-        tile.Scale = isHovered ? new Vector2(1.03f, 1.03f) : Vector2.One;
-        tile.ZIndex = isHovered ? 20 : 0;
+        return inputEvent is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left };
     }
 
-    private static void SetInitialRowHover(Control row, bool isHovered)
+    private static void SetHover(Control control, bool isHovered, float scale)
     {
-        if (!GodotObject.IsInstanceValid(row))
+        if (!GodotObject.IsInstanceValid(control))
         {
             return;
         }
 
-        row.Scale = isHovered ? new Vector2(1.025f, 1.025f) : Vector2.One;
-        row.ZIndex = isHovered ? 20 : 0;
+        control.Scale = isHovered ? new Vector2(scale, scale) : Vector2.One;
+        control.ZIndex = isHovered ? 20 : 0;
     }
 
     private static Control CreateImage(ActionHistoryEntry entry)
@@ -564,14 +528,14 @@ internal static class ActionHistoryOverlay
         {
             Label fallback = new()
             {
-                Text = GetKindText(entry.Kind),
+                Text = UndoText.Kind(entry.Kind),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 CustomMinimumSize = new Vector2(TileWidth - 10f, 78f),
             };
             fallback.AddThemeFontSizeOverride("font_size", 12);
             fallback.AddThemeColorOverride("font_color", GetKindColor(entry.Kind));
-            ApplyGameFont(fallback, FontType.Bold);
+            UiStyle.ApplyGameFont(fallback, FontType.Bold);
             return fallback;
         }
 
@@ -627,24 +591,6 @@ internal static class ActionHistoryOverlay
         }
 
         return text[..Math.Max(1, maxLength - 1)] + ".";
-    }
-
-    private static void ApplyGameFont(Control control, FontType fontType)
-    {
-        try
-        {
-            control.RemoveThemeFontOverride("font");
-            control.ApplyLocaleFontSubstitution(fontType, "font");
-        }
-        catch (Exception ex)
-        {
-            MainFile.Logger.Debug($"Failed to apply game font: {ex.Message}");
-        }
-    }
-
-    private static string GetKindText(ActionHistoryEntryKind kind)
-    {
-        return UndoText.Kind(kind);
     }
 
     private static Color GetKindColor(ActionHistoryEntryKind kind)

@@ -46,10 +46,15 @@ internal static class SovereignBladeVfxSync
         {
             CardModel? card = node.Card;
             CardModel? original = card != null ? GetOriginalCard(card) : null;
-            if (original == null || !desiredByOriginal.ContainsKey(original) || !kept.Add(original))
+            if (original == null ||
+                !desiredByOriginal.TryGetValue(original, out SovereignBlade? blade) ||
+                !kept.Add(original))
             {
                 RemoveInstantly(node);
+                continue;
             }
+
+            RefreshKeptNode(node, blade);
         }
 
         foreach (SovereignBlade blade in desiredBlades)
@@ -74,6 +79,27 @@ internal static class SovereignBladeVfxSync
         }
 
         NormalizeOrbitSpacing(creatureNode);
+    }
+
+    /// <summary>
+    /// A kept node can show the abandoned timeline's forge size, or still be running
+    /// RemoveSovereignBlade's shrink tween, which frees the node when it ends. Nodes
+    /// that already match are left alone so an unrelated undo does not flash them.
+    /// </summary>
+    private static void RefreshKeptNode(NSovereignBladeVfx node, SovereignBlade blade)
+    {
+        int damage = blade.DynamicVars.Damage.IntValue;
+        // Same size formula as NSovereignBladeVfx.Forge.
+        float bladeSize = Mathf.Clamp(damage / 200f, 0f, 1f);
+        Tween? scaleTween = ReflectionUtil.GetField<Tween>(node, "_scaleTween");
+        bool isScaling = scaleTween?.IsValid() == true;
+        if (!isScaling && Mathf.IsEqualApprox(ReflectionUtil.GetField<float>(node, "_bladeSize"), bladeSize))
+        {
+            return;
+        }
+
+        scaleTween?.Kill();
+        node.Forge(damage, showFlames: false);
     }
 
     private static List<SovereignBlade> GetActiveBlades(PlayerCombatState combatState)

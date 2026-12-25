@@ -23,10 +23,22 @@ public static class MainFile
             return;
         }
 
-        _harmony = new Harmony(ModId);
-        _harmony.PatchAll(Assembly.GetExecutingAssembly());
         UndoAndRestartConfig.Load();
-        SubscribeCombatEvents();
+        // Stays set after a failure: UndoAndRestart.dll calls this initializer again,
+        // and a second attempt would only fail the same way.
+        _harmony = new Harmony(ModId);
+        try
+        {
+            _harmony.PatchAll(Assembly.GetExecutingAssembly());
+            SubscribeCombatEvents();
+        }
+        catch (Exception ex)
+        {
+            _harmony.UnpatchAll(ModId);
+            Logger.Error($"Undo And Restart is disabled because its patches could not be applied: {ex}");
+            throw;
+        }
+
         Logger.Info("Undo snapshot engine initialized.");
     }
 
@@ -52,6 +64,9 @@ public static class MainFile
                 UndoRedoManager.RequestPlayerControlReadyCapture("PlayerActionsDisabledChanged");
             }
         };
+
+        // Hides the history tab before the rewards screen opens.
+        CombatManager.Instance.CombatEnded += _ => ActionHistoryOverlay.Refresh();
 
         _eventsSubscribed = true;
     }

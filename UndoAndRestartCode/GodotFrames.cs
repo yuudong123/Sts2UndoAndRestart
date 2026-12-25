@@ -21,14 +21,4 @@ internal static class GodotFrames
             await Task.Delay(16, cancellationToken);
         }
     }
-
-    public static async Task ProcessFramesAsync(
-        int count,
-        CancellationToken cancellationToken = default)
-    {
-        for (int frame = 0; frame < count; frame++)
-        {
-            await NextProcessFrameAsync(cancellationToken);
-        }
-    }
 }

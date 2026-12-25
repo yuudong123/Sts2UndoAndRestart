@@ -4,8 +4,9 @@
 
 | File | Responsibility |
 | --- | --- |
-| `MainFile.cs` | Mod initialization entry point. Registers Harmony patches, loads config, and subscribes to combat events. |
-| `UndoRedoPatches.cs` | Central Harmony patch collection. Handles keyboard and optional M4/M5 input, action boundaries, input settings, history entries, and registration of asynchronous card VFX ownership. |
+| `MainFile.cs` | Mod initialization entry point. Loads config, registers Harmony patches, and subscribes to combat events. Removes every applied patch when patching fails. |
+| `UndoRedoPatches.cs` | Central Harmony patch collection. Handles keyboard and optional M4/M5 input, action boundaries, input settings, history entries, and skipping waits during card-choice replay. |
+| `CardVfxTrackingPatches.cs` | Registers asynchronous card VFX tasks with `TransientCardVfxCleanup`. A missing target method is logged as a warning and skipped. |
 | `ModSettingsPanelPatch.cs` | Adds snapshot count, action-history visibility, card-selection checkpoint, and M4/M5 control settings to the mod info screen. |
 | `NecrobinderVfxSafetyPatches.cs` | Patches `NNecrobinderVfx` head visibility and scythe flame callbacks so disposed Godot nodes do not throw during restore cleanup. |
 
@@ -27,16 +28,19 @@
 | File | Responsibility |
 | --- | --- |
 | `ActionHistoryOverlay.cs` | Builds and renders the top-right action history tab. Handles card/potion images, turn separators, current snapshot display, hover effects, and click-to-restore behavior. |
+| `ScreenButtonsOverlay.cs` | Builds the on-screen undo and redo buttons beside the energy orb and handles dragging and saving their positions. |
+| `TopBarRestartButton.cs` | Builds the Restart Floor button in the top bar and lets the player slide it along the bar. |
+| `UiStyle.cs` | Font and box styling shared by the overlays and the settings panel. |
 | `UndoInputBindings.cs` | Registers undo/redo/restart actions in the game's input settings and connects user-defined bindings with fallback default keys. |
 | `UndoText.cs` | Loads localized UI strings and selects the matching language with English fallback. |
-| `UndoAndRestartConfig.cs` | Loads and saves snapshot count, overlay visibility, card-selection checkpoint, M4/M5 control, and announcement acknowledgement settings. |
+| `UndoAndRestartConfig.cs` | Loads and saves snapshot count, overlay visibility, card-selection checkpoint, M4/M5 control, and the visibility and positions of the on-screen and Restart Floor buttons. |
 | `language/*.json` | Contains English, Korean, Japanese, Simplified Chinese, and Traditional Chinese user-facing strings. |
 
 ## Restore Safety Helpers
 
 | File | Responsibility |
 | --- | --- |
-| `CombatRuntimeStateCleanup.cs` | Clears leftover runtime flags, action blockers, and turn-ending state after restore or F5 restart. |
+| `CombatRuntimeStateCleanup.cs` | Decides in one place whether the action runtime is idle, clears turn-ending flags on restore or F5 restart, and clears a stale card/potion effect depth. |
 | `TransientCardVfxCleanup.cs` | Tracks async card-VFX owners, immediately hides and quarantines old-timeline nodes, and safely retires the remaining temporary card nodes without violating `NodePool` ownership. |
 | `SovereignBladeVfxSync.cs` | Keeps Sovereign Blade-style floating VFX synchronized with the restored card count. |
 | `CreaturePresentationLifecycle.cs` | Retires non-rewindable death-animation nodes at the engine cancellation boundary so clean presentation nodes can be created after restore. |
@@ -55,7 +59,6 @@
 | --- | --- |
 | `ActionHistoryEntry` in `UndoRedoManager.cs` | Action-history item shown in the overlay. Stores the action type, target snapshot index, and turn number. |
 | `ActionHistoryEntryKind` in `UndoRedoManager.cs` | Distinguishes card, potion, potion discard, card-choice, and turn-transition entries. |
-| `RuntimeBlockerKind` in `CombatRuntimeStateCleanup.cs` | Categorizes runtime blockers for logging and recovery decisions. |
 
 ## Maintenance Rules
 

@@ -308,27 +308,38 @@ internal sealed class CombatVisualSnapshot
             Node? stateDisplay = ReflectionUtil.GetField<Node>(node, "_stateDisplay");
             if (stateDisplay != null)
             {
-                foreach (string fieldName in new[] { "_showHideTween", "_hoverTween" })
-                {
-                    ReflectionUtil.GetField<Tween>(stateDisplay, fieldName)?.Kill();
-                    ReflectionUtil.SetField(stateDisplay, fieldName, null);
-                }
+                ReflectionUtil.GetField<Tween>(stateDisplay, "_showHideTween")?.Kill();
+                ReflectionUtil.SetField(stateDisplay, "_showHideTween", null);
+                FinishTween(stateDisplay, "_hoverTween");
 
                 Node? healthBar = ReflectionUtil.GetField<Node>(stateDisplay, "_healthBar");
                 if (healthBar != null)
                 {
-                    foreach (string fieldName in new[]
-                             {
-                                 "_blockTween",
-                                 "_hpLabelFadeTween",
-                                 "_middlegroundTween",
-                             })
+                    foreach (string fieldName in new[] { "_blockTween", "_hpLabelFadeTween" })
                     {
                         ReflectionUtil.GetField<Tween>(healthBar, fieldName)?.Kill();
                         ReflectionUtil.SetField(healthBar, fieldName, null);
                     }
+
+                    FinishTween(healthBar, "_middlegroundTween");
                 }
             }
+        }
+
+        /// <summary>
+        /// Jumps a tween to its end values before dropping it, for properties that
+        /// nothing else sets again: killing it midway would leave them half-way.
+        /// </summary>
+        private static void FinishTween(Node owner, string fieldName)
+        {
+            // The game kills some of these without clearing the field.
+            if (ReflectionUtil.GetField<Tween>(owner, fieldName) is { } tween && tween.IsValid())
+            {
+                tween.CustomStep(10.0);
+                tween.Kill();
+            }
+
+            ReflectionUtil.SetField(owner, fieldName, null);
         }
 
         private static void NormalizeModelDrivenUi(NCreature node, Creature creature)
@@ -386,6 +397,9 @@ internal sealed class CombatVisualSnapshot
                 }
                 block.Modulate = Opaque(block.Modulate);
                 block.SelfModulate = Opaque(block.SelfModulate);
+                // RefreshValues plays the block-broken effect when the block icon is still
+                // shown at 0 block, and shows the icon again when there is block.
+                block.Visible = false;
             }
 
             if (ReflectionUtil.GetField<Control>(healthBar, "_hpLabel") is { } hpLabel)

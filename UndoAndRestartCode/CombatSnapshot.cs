@@ -264,6 +264,7 @@ internal sealed class CombatSnapshot
         }
 
         Queue<AbstractModel> pendingModels = new();
+        List<AbstractModel> referencedModels = new();
         pendingModels.Enqueue(model);
         while (pendingModels.Count > 0)
         {
@@ -273,8 +274,9 @@ internal sealed class CombatSnapshot
                 continue;
             }
 
-            _models[currentModel] = ObjectGraphSnapshot.Capture(currentModel);
-            foreach (AbstractModel referencedModel in ObjectGraphSnapshot.FindReferencedModels(currentModel))
+            referencedModels.Clear();
+            _models[currentModel] = ObjectGraphSnapshot.Capture(currentModel, referencedModels);
+            foreach (AbstractModel referencedModel in referencedModels)
             {
                 if (!_models.ContainsKey(referencedModel))
                 {
@@ -357,8 +359,7 @@ internal sealed class CombatSnapshot
 
     private void RestoreCards()
     {
-        HashSet<CardModel> savedCards = _snapshotCards.ToHashSet();
-        HashSet<CardModel> liveCards = GetLiveAllCards().ToHashSet();
+        HashSet<CardModel> liveCards = GetLivePileCards().ToHashSet();
 
         foreach (PlayerState playerState in _players.Values)
         {
@@ -370,7 +371,9 @@ internal sealed class CombatSnapshot
             playerState.RestoreArrows();
         }
 
-        foreach (CardModel card in liveCards.Where(card => !savedCards.Contains(card)))
+        // Captured cards already got their own state back in RestoreModels. That includes cards in no pile:
+        // a deck card stolen by Thieving Hopper has to keep its owner to be returned as a reward.
+        foreach (CardModel card in liveCards.Where(card => !_models.ContainsKey(card)))
         {
             card.HasBeenRemovedFromState = true;
             ReflectionUtil.SetRequiredField(card, "_owner", null);
@@ -441,7 +444,7 @@ internal sealed class CombatSnapshot
                            throw new InvalidOperationException(
                                "Current combat turn state does not match the restored snapshot.");
 
-        ReflectionUtil.SetRequiredField(turnState, "<PendingLoss>k__BackingField", null);
+        CombatRuntimeStateCleanup.ClearCombatTurnFlags();
         // UndoRedoManager owns the restore transaction lock. SetCombatState below
         // normally unpauses queues, so this method must preserve that lock.
         ReflectionUtil.SetRequiredField(manager, "_playerActionsDisabled", true);
@@ -450,19 +453,6 @@ internal sealed class CombatSnapshot
             turnState,
             "<IsEnemyTurnStarted>k__BackingField",
             _currentSide == CombatSide.Enemy);
-        ReflectionUtil.SetRequiredField(turnState, "<EndingPlayerTurnPhaseOne>k__BackingField", false);
-        ReflectionUtil.SetRequiredField(turnState, "<EndingPlayerTurnPhaseTwo>k__BackingField", false);
-
-        ReflectionUtil.GetRequiredField<HashSet<Player>>(
-            turnState,
-            "<PlayersReadyToEndTurn>k__BackingField").Clear();
-        ReflectionUtil.GetRequiredField<HashSet<Player>>(
-            turnState,
-            "<PlayersReadyToBeginEnemyTurn>k__BackingField").Clear();
-        // 0.113: players who ended the turn with canBackOut: false (Void Form, death).
-        ReflectionUtil.GetRequiredField<HashSet<Player>>(
-            turnState,
-            "<PlayersThatCannotUnEndTurn>k__BackingField").Clear();
         ReflectionUtil.GetRequiredField<Dictionary<Player, int>>(manager, "_cardOrPotionEffectDepth").Clear();
         ReflectionUtil.ReplaceList(
             ReflectionUtil.GetRequiredField<List<Player>>(
@@ -987,28 +977,11 @@ internal sealed class CombatSnapshot
                         throw new InvalidOperationException(
                             $"Hand refused the restored card node for {card.Id}: another holder already shows it.");
                     }
-
-                    createdHolder.UpdateCard();
                 }
             }
             else if (holder.GetIndex() != i)
             {
                 hand.CardHolderContainer.MoveChild(holder, i);
-                if (!TryUpdateHandHolder(holder))
-                {
-                    throw new ObjectDisposedException(
-                        nameof(NHandCardHolder),
-                        $"The restored hand holder for {card.Id} became invalid while it was being reordered.");
-                }
-            }
-            else
-            {
-                if (!TryUpdateHandHolder(holder))
-                {
-                    throw new ObjectDisposedException(
-                        nameof(NHandCardHolder),
-                        $"The restored hand holder for {card.Id} became invalid while it was being refreshed.");
-                }
             }
         }
 
@@ -1160,14 +1133,10 @@ internal sealed class CombatSnapshot
         RestoreSelectedHandCardHolders(hand);
         PruneUnusableHandHolders(hand);
 
-        foreach (NHandCardHolder holder in GetAllHandContainerHolders(hand).ToList())
+        foreach (NHandCardHolder holder in GetAllHandContainerHolders(hand))
         {
             holder.InSelectMode = false;
             holder.Visible = true;
-            if (!TryUpdateHandHolder(holder))
-            {
-                RetireHandHolder(hand, holder);
-            }
         }
 
         ReflectionUtil.GetField<Tween>(hand, "_animEnableTween")?.Kill();
@@ -1772,16 +1741,15 @@ internal sealed class CombatSnapshot
         }
     }
 
-    private IEnumerable<CardModel> GetLiveAllCards()
+    /// <summary>
+    /// Pile cards only. RunState._allCards also holds cards in no pile, such as the
+    /// card of a pending combat reward, and those must keep their owner.
+    /// </summary>
+    private IEnumerable<CardModel> GetLivePileCards()
     {
         return _players.Keys
             .SelectMany(player => player.Piles)
-            .SelectMany(pile => pile.Cards)
-            .Concat(ReflectionUtil.GetRequiredField<List<CardModel>>(_state, "_allCards"))
-            .Concat(ReflectionUtil
-                .GetRequiredField<List<CardModel>>((RunState)_state.RunState, "_allCards")
-                .Where(card => !card.HasBeenRemovedFromState))
-            .Distinct();
+            .SelectMany(pile => pile.Cards);
     }
 
     private void RemoveCreatureFromCombat(Creature creature)
@@ -1905,7 +1873,6 @@ internal sealed class CombatSnapshot
         public IReadOnlyList<OrbModel> Orbs => _orbs;
         public int OrbCapacity => _orbCapacity;
         public IEnumerable<CardModel> AllPileCards => _piles.Values.SelectMany(cards => cards);
-        public IReadOnlyList<CardModel> PlayPile => _piles.TryGetValue(PileType.Play, out List<CardModel>? cards) ? cards : Array.Empty<CardModel>();
 
         private PlayerState(Player player)
         {

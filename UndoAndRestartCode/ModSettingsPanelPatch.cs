@@ -48,15 +48,11 @@ internal static class ModSettingsPanelPatch
             Position = new Vector2(0f, 318f),
             CustomMinimumSize = new Vector2(560f, 362f),
         };
-        StyleBoxFlat style = new()
-        {
-            BgColor = new Color(0.045f, 0.052f, 0.062f, 0.92f),
-            BorderColor = new Color(0.32f, 0.34f, 0.38f, 0.9f),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-        };
+        StyleBoxFlat style = UiStyle.CreateFlatStyle(
+            new Color(0.045f, 0.052f, 0.062f, 0.92f),
+            new Color(0.32f, 0.34f, 0.38f, 0.9f),
+            borderWidth: 1,
+            cornerRadius: 0);
         panel.AddThemeStyleboxOverride("panel", style);
 
         MarginContainer margin = new();
@@ -102,7 +98,7 @@ internal static class ModSettingsPanelPatch
             CustomMinimumSize = new Vector2(120f, 34f),
             SelectAllOnFocus = true,
         };
-        ApplyGameFont(input, FontType.Regular);
+        UiStyle.ApplyGameFont(input, FontType.Regular);
 
         Label status = CreateLabel("", 12, new Color(0.74f, 0.76f, 0.8f), FontType.Regular);
         status.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -123,7 +119,7 @@ internal static class ModSettingsPanelPatch
             CustomMinimumSize = new Vector2(88f, 34f),
             Disabled = true,
         };
-        ApplyGameFont(saveButton, FontType.Bold);
+        UiStyle.ApplyGameFont(saveButton, FontType.Bold);
         HBoxContainer footer = new();
         footer.AddThemeConstantOverride("separation", 8);
 
@@ -161,7 +157,7 @@ internal static class ModSettingsPanelPatch
                        UndoAndRestartConfig.ScreenRedoButtonPosition == null &&
                        UndoAndRestartConfig.ScreenRestartButtonOffset == null,
         };
-        ApplyGameFont(resetPositionsButton, FontType.Bold);
+        UiStyle.ApplyGameFont(resetPositionsButton, FontType.Bold);
         resetPositionsButton.Pressed += () =>
         {
             if (UndoAndRestartConfig.ResetScreenButtonPositions())
@@ -277,7 +273,7 @@ internal static class ModSettingsPanelPatch
                 new Color(0.08f, 0.09f, 0.11f, 0.9f),
                 new Color(0.3f, 0.32f, 0.36f, 0.9f)));
         button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        ApplyGameFont(button, FontType.Bold);
+        UiStyle.ApplyGameFont(button, FontType.Bold);
         UpdateToggleText(button, label, enabled);
         button.Toggled += value =>
         {
@@ -288,17 +284,10 @@ internal static class ModSettingsPanelPatch
 
     private static StyleBoxFlat CreateToggleStyle(Color background, Color border)
     {
-        return new StyleBoxFlat
-        {
-            BgColor = background,
-            BorderColor = border,
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            ContentMarginLeft = 9f,
-            ContentMarginRight = 9f,
-        };
+        StyleBoxFlat style = UiStyle.CreateFlatStyle(background, border, borderWidth: 1, cornerRadius: 0);
+        style.ContentMarginLeft = 9f;
+        style.ContentMarginRight = 9f;
+        return style;
     }
 
     private static void UpdateToggleText(Button button, string label, bool enabled)
@@ -315,7 +304,7 @@ internal static class ModSettingsPanelPatch
         };
         label.AddThemeFontSizeOverride("font_size", fontSize);
         label.AddThemeColorOverride("font_color", color);
-        ApplyGameFont(label, fontType);
+        UiStyle.ApplyGameFont(label, fontType);
         return label;
     }
 
@@ -334,18 +323,5 @@ internal static class ModSettingsPanelPatch
                 savedIndicator.Text = "";
             }
         };
-    }
-
-    private static void ApplyGameFont(Control control, FontType fontType)
-    {
-        try
-        {
-            control.RemoveThemeFontOverride("font");
-            control.ApplyLocaleFontSubstitution(fontType, "font");
-        }
-        catch
-        {
-            // 폰트 교체가 불가능해도 설정 화면은 기본 폰트로 동작해야 함.
-        }
     }
 }

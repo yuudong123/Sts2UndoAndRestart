@@ -8,8 +8,8 @@
 
 ```text
 MainFile
-  -> Harmony 패치 등록
   -> 설정 로드
+  -> Harmony 패치 등록(실패하면 전부 해제)
   -> CombatManager 이벤트 구독
 
 UndoRedoPatches
@@ -42,7 +42,7 @@ FloorRestartService
 
 1. 카드, 포션, 턴 종료 같은 주요 액션이 시작되면 `UndoRedoPatches`가 `UndoRedoManager.CaptureBeforeAction`을 호출합니다.
 2. 액션 Task가 완료되면 `CaptureAfterActionAsync`가 플레이어 조작 가능 시점 캡처를 예약합니다.
-3. `ActionExecutor.AfterActionFinished`, `ActionQueueSynchronizer.PlayPhase`, `CombatManager.PlayerActionsDisabledChanged` 같은 경계에서 안정화 여부를 다시 확인합니다.
+3. `ActionExecutor.AfterActionFinished`, `CombatManager.TurnStarted`, `CombatManager.PlayerActionsDisabledChanged` 같은 경계에서 안정화 여부를 다시 확인합니다. 스냅샷이 필요한 동안에는 시간 제한 없이 기다리고, 전투가 끝나면 멈춥니다.
 4. 실제 캡처 가능 조건을 만족하면 `CombatSnapshot.Capture`가 호출됩니다.
 5. 일부 값만 비교하는 fingerprint는 사용하지 않습니다. 유물 스택이나 모드 내부 필드만 바뀐 행동도 독립 스냅샷으로 보존합니다.
 6. 액션 완료 메타데이터는 정확한 `GameAction`과 연결하고 현재 타임라인 세대의 콜백만 받습니다.
@@ -85,6 +85,7 @@ FloorRestartService
 - 전투 보상 화면에서 이미 완성된 추가 보상은 보존합니다.
 - 전투 진행 중 생성된 미완료 추가 보상은 재시작 전에 제거합니다.
 - 런 씬을 정리한 뒤 저장된 방을 다시 로드합니다.
+- 런 씬을 정리한 뒤 방을 불러오기 전에 실패하면 메인 메뉴로 돌아갑니다. 저장 파일은 그대로라 이어하기를 할 수 있습니다.
 
 ## 설정과 입력
 

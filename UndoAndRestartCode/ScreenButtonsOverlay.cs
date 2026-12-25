@@ -402,7 +402,7 @@ internal static class ScreenButtonsOverlay
         else
         {
             button.Text = fallbackText;
-            ApplyGameFont(button);
+            UiStyle.ApplyGameFont(button, FontType.Bold);
         }
 
         button.AddThemeFontSizeOverride("font_size", 16);
@@ -447,31 +447,6 @@ internal static class ScreenButtonsOverlay
 
     internal static StyleBoxFlat CreateStyle(Color background, Color border)
     {
-        return new StyleBoxFlat
-        {
-            BgColor = background,
-            BorderColor = border,
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 14,
-            CornerRadiusTopRight = 14,
-            CornerRadiusBottomLeft = 14,
-            CornerRadiusBottomRight = 14,
-        };
-    }
-
-    internal static void ApplyGameFont(Control control)
-    {
-        try
-        {
-            control.RemoveThemeFontOverride("font");
-            control.ApplyLocaleFontSubstitution(FontType.Bold, "font");
-        }
-        catch
-        {
-            // The buttons still work with the default font.
-        }
+        return UiStyle.CreateFlatStyle(background, border, borderWidth: 2, cornerRadius: 14);
     }
 }

@@ -4,8 +4,9 @@
 
 | 파일 | 책임 |
 | --- | --- |
-| `MainFile.cs` | 모드 초기화 진입점입니다. Harmony 패치를 등록하고 설정을 로드하며 전투 이벤트를 구독합니다. |
-| `UndoRedoPatches.cs` | Harmony 패치 모음입니다. 키보드 및 선택형 M4/M5 입력, 액션 경계, 입력 설정, 사용 기록, 비동기 카드 VFX 소유권 등록을 담당합니다. |
+| `MainFile.cs` | 모드 초기화 진입점입니다. 설정을 로드하고 Harmony 패치를 등록하며 전투 이벤트를 구독합니다. 패치에 실패하면 이미 적용된 패치를 모두 해제합니다. |
+| `UndoRedoPatches.cs` | Harmony 패치 모음입니다. 키보드 및 선택형 M4/M5 입력, 액션 경계, 입력 설정, 사용 기록, 카드 선택 리플레이 중 대기 생략을 담당합니다. |
+| `CardVfxTrackingPatches.cs` | 비동기 카드 VFX Task를 `TransientCardVfxCleanup`에 등록하는 패치입니다. 대상 메소드가 없으면 경고만 남기고 건너뜁니다. |
 | `ModSettingsPanelPatch.cs` | 모드 정보 화면에 스냅샷 개수, 사용 기록 탭 표시, 카드 선택창 체크포인트, M4/M5 조작 설정 UI를 추가합니다. |
 | `NecrobinderVfxSafetyPatches.cs` | `NNecrobinderVfx`의 머리 표시와 낫불꽃 콜백을 안전하게 처리합니다. 복원 중 이미 정리된 Godot 노드 때문에 VFX 콜백이 예외를 내지 않게 막습니다. |
 
@@ -27,16 +28,19 @@
 | 파일 | 책임 |
 | --- | --- |
 | `ActionHistoryOverlay.cs` | 우상단 사용 기록 탭을 만들고 렌더링합니다. 카드/포션 이미지, 턴 구분선, 현재 스냅샷 표시, 클릭 이동을 처리합니다. |
+| `ScreenButtonsOverlay.cs` | 에너지 옆의 되돌리기 / 다시 실행 화면 버튼을 만들고 드래그 이동과 위치 저장을 처리합니다. |
+| `TopBarRestartButton.cs` | 상단바의 층 다시 시작 버튼을 만들고 상단바를 따라 옮길 수 있게 합니다. |
+| `UiStyle.cs` | 오버레이와 설정 화면이 함께 쓰는 글꼴과 상자 스타일입니다. |
 | `UndoInputBindings.cs` | 게임 입력 설정에 undo/redo/restart 액션을 등록하고 사용자 지정 단축키와 기본 fallback 키를 연결합니다. |
 | `UndoText.cs` | 언어 파일에서 UI 문구를 읽고 현재 게임 언어에 맞는 번역을 선택하며 누락 시 영어로 대체합니다. |
-| `UndoAndRestartConfig.cs` | 스냅샷 개수, 사용 기록 탭 표시, 카드 선택창 체크포인트, M4/M5 조작, 기능 안내 확인 여부를 설정 파일로 저장하고 로드합니다. |
+| `UndoAndRestartConfig.cs` | 스냅샷 개수, 사용 기록 탭 표시, 카드 선택창 체크포인트, M4/M5 조작, 화면 버튼과 층 다시 시작 버튼의 표시 여부와 위치를 설정 파일로 저장하고 로드합니다. |
 | `language/*.json` | 영어, 한국어, 일본어, 중국어 간체, 중국어 번체 사용자 문구를 저장합니다. |
 
 ## 복원 안정화 보조
 
 | 파일 | 책임 |
 | --- | --- |
-| `CombatRuntimeStateCleanup.cs` | 복원이나 F5 재시작 후 남을 수 있는 전투 런타임 플래그, 액션 blocker, 턴 종료 상태를 정리합니다. |
+| `CombatRuntimeStateCleanup.cs` | 액션 런타임이 비어 있는지 한곳에서 판정하고, 복원이나 F5 재시작 때 턴 종료 플래그를, 오래 남은 카드·포션 효과 깊이를 정리합니다. |
 | `TransientCardVfxCleanup.cs` | 비동기 카드 VFX 소유자를 추적하고 이전 타임라인 노드를 즉시 숨겨 격리하며, `NodePool` 소유권을 어기지 않도록 나머지 일시 카드 노드를 안전하게 반납합니다. |
 | `SovereignBladeVfxSync.cs` | 군주의 칼날처럼 별도 VFX가 카드 개수와 동기화되어야 하는 카드를 복원 상태에 맞춰 정리합니다. |
 | `CreaturePresentationLifecycle.cs` | 되감을 수 없는 사망 애니메이션 노드를 엔진 취소 경계에서 폐기하고, 복원 후 새 프레젠테이션 노드로 재생성되게 합니다. |
@@ -55,7 +59,6 @@
 | --- | --- |
 | `UndoRedoManager.cs` 내부 `ActionHistoryEntry` | 사용 기록 UI에 표시되는 카드/포션/턴 전환 항목입니다. 대상 스냅샷 인덱스와 턴 번호를 포함합니다. |
 | `UndoRedoManager.cs` 내부 `ActionHistoryEntryKind` | 사용 기록 항목 종류입니다. 카드, 포션, 포션 버림, 카드 선택, 턴 전환을 구분합니다. |
-| `CombatRuntimeStateCleanup.cs` 내부 `RuntimeBlockerKind` | 런타임 blocker가 어떤 종류로 남았는지 구분해 로그와 복구 판단에 사용합니다. |
 
 ## 유지보수 규칙
 

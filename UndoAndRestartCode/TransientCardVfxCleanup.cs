@@ -42,7 +42,7 @@ internal static class TransientCardVfxCleanup
         }
     }
 
-    public static int QuarantineForRestore()
+    public static void QuarantineForRestore()
     {
         GodotObject[] activeOwners = SnapshotActiveOwners();
         if (activeOwners.Length > 0)
@@ -51,8 +51,6 @@ internal static class TransientCardVfxCleanup
             MainFile.Logger.Info(
                 $"Quarantined {activeOwners.Length} old-timeline transient card VFX owner(s) for restore.");
         }
-
-        return activeOwners.Length;
     }
 
     private static GodotObject[] SnapshotActiveOwners()
@@ -253,23 +251,18 @@ internal static class TransientCardVfxCleanup
 
     private static bool IsTransientCardVfx(Node node)
     {
-        if (node is NCardFlyVfx ||
-            node is NCardFlyShuffleVfx ||
-            node is NCardFlyPowerVfx ||
-            node is NCardTrailVfx ||
-            node is NCardTransformVfx ||
-            node is NCardTransformShineVfx ||
-            node is NCardEnchantVfx ||
-            node is NCardSmithVfx ||
-            node is NCardUpgradeVfx ||
-            node is NCardExhaustVfx ||
-            node is NCardExhaustQuickVfx ||
-            node is NCardRemoveVfx)
-        {
-            return true;
-        }
-
-        return false;
+        return node is NCardFlyVfx
+            or NCardFlyShuffleVfx
+            or NCardFlyPowerVfx
+            or NCardTrailVfx
+            or NCardTransformVfx
+            or NCardTransformShineVfx
+            or NCardEnchantVfx
+            or NCardSmithVfx
+            or NCardUpgradeVfx
+            or NCardExhaustVfx
+            or NCardExhaustQuickVfx
+            or NCardRemoveVfx;
     }
 
     private static void RemoveImmediately(Node node)
@@ -285,8 +278,7 @@ internal static class TransientCardVfxCleanup
             return;
         }
 
-        if (IsActiveVisual(node) ||
-            ContainsActiveVisual(node) ||
+        if (ContainsActiveVisual(node) ||
             IsReferencedByActiveVisual(node))
         {
             if (node is CanvasItem canvasItem)
@@ -294,7 +286,6 @@ internal static class TransientCardVfxCleanup
                 canvasItem.Visible = false;
             }
 
-            QuarantineActiveVisuals(SnapshotActiveOwners());
             return;
         }
 
