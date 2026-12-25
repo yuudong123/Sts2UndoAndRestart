@@ -41,29 +41,20 @@ internal static class UndoAndRestartConfig
             }
 
             string json = File.ReadAllText(ConfigPath);
-            Settings? settings = JsonSerializer.Deserialize<Settings>(json);
-            SnapshotLimit = Math.Max(0, settings?.SnapshotLimit ?? DefaultSnapshotLimit);
-            ShowActionHistoryOverlay = settings?.ShowActionHistoryOverlay ?? true;
-            IncludeCardChoiceSnapshots = settings?.IncludeCardChoiceSnapshots ?? true;
-            EnableMouseSideButtons = settings?.EnableMouseSideButtons ?? false;
-            EnableScreenButtons = settings?.EnableScreenButtons ?? true;
-            EnableRestartButton = settings?.EnableRestartButton ?? EnableScreenButtons;
-            ScreenUndoButtonPosition = ToVector(settings?.ScreenUndoButtonPosition);
-            ScreenRedoButtonPosition = ToVector(settings?.ScreenRedoButtonPosition);
-            ScreenRestartButtonOffset = settings?.ScreenRestartButtonOffset is { } offset && float.IsFinite(offset) ? Math.Max(0f, offset) : null;
+            Settings settings = JsonSerializer.Deserialize<Settings>(json) ?? new Settings();
+            SnapshotLimit = Math.Max(0, settings.SnapshotLimit);
+            ShowActionHistoryOverlay = settings.ShowActionHistoryOverlay;
+            IncludeCardChoiceSnapshots = settings.IncludeCardChoiceSnapshots;
+            EnableMouseSideButtons = settings.EnableMouseSideButtons;
+            EnableScreenButtons = settings.EnableScreenButtons;
+            EnableRestartButton = settings.EnableRestartButton ?? EnableScreenButtons;
+            ScreenUndoButtonPosition = ToVector(settings.ScreenUndoButtonPosition);
+            ScreenRedoButtonPosition = ToVector(settings.ScreenRedoButtonPosition);
+            ScreenRestartButtonOffset = settings.ScreenRestartButtonOffset is { } offset && float.IsFinite(offset) ? Math.Max(0f, offset) : null;
         }
         catch (Exception ex)
         {
             MainFile.Logger.Warn($"Failed to load config, using defaults: {ex.Message}");
-            SnapshotLimit = DefaultSnapshotLimit;
-            ShowActionHistoryOverlay = true;
-            IncludeCardChoiceSnapshots = true;
-            EnableMouseSideButtons = false;
-            EnableScreenButtons = true;
-            EnableRestartButton = true;
-            ScreenUndoButtonPosition = null;
-            ScreenRedoButtonPosition = null;
-            ScreenRestartButtonOffset = null;
         }
     }
 
@@ -154,8 +145,6 @@ internal static class UndoAndRestartConfig
     {
         return value is { } v ? new[] { v.X, v.Y } : null;
     }
-
-    public static string LimitRangeText => UndoText.LimitRangeText;
 
     private static bool Save()
     {

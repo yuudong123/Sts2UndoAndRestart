@@ -99,8 +99,6 @@ internal static class CardChoiceCheckpointService
         OriginalSequences.Clear();
     }
 
-    public static int CurrentTimelineGeneration => _timelineGeneration;
-
     public static bool IsCurrentTimelineGeneration(int generation)
     {
         return generation == _timelineGeneration;
@@ -197,35 +195,6 @@ internal static class CardChoiceCheckpointService
 
         HookChoiceRecording recording = new(
             CardChoiceReplaySequence.FromTurnStart(state, player),
-            replayBaseSnapshot,
-            _timelineGeneration);
-        _activeHookChoiceRecording = recording;
-        return recording;
-    }
-
-    public static HookChoiceRecording? BeginTurnEndChoiceRecording(
-        CombatManager combatManager)
-    {
-        if (!UndoAndRestartConfig.IncludeCardChoiceSnapshots ||
-            _activeReplay != null ||
-            _activeHookChoiceRecording != null ||
-            !ReferenceEquals(combatManager, CombatManager.Instance) ||
-            CombatManager.Instance.DebugOnlyGetState() is not { } state ||
-            LocalContext.GetMe(state) is not { } localPlayer)
-        {
-            return null;
-        }
-
-        CombatSnapshot? replayBaseSnapshot =
-            UndoRedoManager.CaptureCardChoiceReplayBaseSnapshot(
-                "EndPlayerTurnPhaseOne:choice-replay-base");
-        if (replayBaseSnapshot == null)
-        {
-            return null;
-        }
-
-        HookChoiceRecording recording = new(
-            CardChoiceReplaySequence.FromTurnEnd(state, localPlayer),
             replayBaseSnapshot,
             _timelineGeneration);
         _activeHookChoiceRecording = recording;
@@ -423,11 +392,7 @@ internal static class CardChoiceCheckpointService
             if (!session.Selector.IsInterruptionRequested &&
                 ReferenceEquals(_activeHookReplaySession, session))
             {
-                if (replayPoint.Sequence.IsTurnStartHookReplay)
-                {
-                    UndoRedoManager.QueueCurrentTurnStartEntry();
-                }
-
+                UndoRedoManager.QueueCurrentTurnStartEntry();
                 UndoRedoManager.RequestForcedPlayerControlReadyCapture(
                     "turn hook card choice replay completed");
             }
@@ -647,7 +612,7 @@ internal static class CardChoiceCheckpointService
                 return;
             }
 
-            await AwaitProcessFrame();
+            await GodotFrames.NextProcessFrameAsync();
         }
 
         MainFile.Logger.Warn(
@@ -670,7 +635,7 @@ internal static class CardChoiceCheckpointService
                 return;
             }
 
-            await AwaitProcessFrame();
+            await GodotFrames.NextProcessFrameAsync();
         }
 
         throw new TimeoutException(
@@ -692,12 +657,13 @@ internal static class CardChoiceCheckpointService
                 throw new InvalidOperationException("The card choice ended before it could be interrupted.");
             }
 
-            NGame game = NGame.Instance ??
-                         throw new InvalidOperationException(
-                             "The game scene ended while waiting for the card choice action.");
-            await game.ToSignal(
-                game.GetTree(),
-                SceneTree.SignalName.ProcessFrame);
+            if (NGame.Instance == null)
+            {
+                throw new InvalidOperationException(
+                    "The game scene ended while waiting for the card choice action.");
+            }
+
+            await GodotFrames.NextProcessFrameAsync();
         }
 
         throw new TimeoutException("Timed out waiting for the active card choice action.");
@@ -715,12 +681,12 @@ internal static class CardChoiceCheckpointService
         HashSet<Tween> existingTweens)
     {
         CompleteNewReplayUiAnimations(existingTweens);
-        if (NGame.Instance?.GetTree() is not { } tree)
+        if (NGame.Instance == null)
         {
             return;
         }
 
-        await NGame.Instance.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await GodotFrames.NextProcessFrameAsync();
         CompleteNewReplayUiAnimations(existingTweens);
     }
 
@@ -792,7 +758,7 @@ internal static class CardChoiceCheckpointService
         {
             CompleteNewReplayUiAnimations(existingTweens);
             RemoveReplayItemThrowVfx();
-            await AwaitProcessFrame();
+            await GodotFrames.NextProcessFrameAsync();
         }
     }
 
@@ -839,21 +805,16 @@ internal static class CardChoiceCheckpointService
             bool actionExecutionFinished = actionExecutionTask?.IsCompleted != false;
             if (actionExecutionFinished && !actionExecutor.IsRunning)
             {
-                await AwaitProcessFrame();
+                await GodotFrames.NextProcessFrameAsync();
                 FinalizeInterruptedChoiceCleanup(actionExecutor, activeAction);
                 return;
             }
 
-            await AwaitProcessFrame();
+            await GodotFrames.NextProcessFrameAsync();
         }
 
         actionExecutor.Cancel();
-        if (Engine.GetMainLoop() is SceneTree fallbackSceneTree)
-        {
-            await fallbackSceneTree.ToSignal(
-                fallbackSceneTree,
-                SceneTree.SignalName.ProcessFrame);
-        }
+        await GodotFrames.NextProcessFrameAsync();
 
         FinalizeInterruptedChoiceCleanup(actionExecutor, activeAction);
         MainFile.Logger.Warn(
@@ -873,18 +834,6 @@ internal static class CardChoiceCheckpointService
         {
             throw new InvalidOperationException(
                 "The action queue did not become empty after interrupting the card choice.");
-        }
-    }
-
-    private static async Task AwaitProcessFrame()
-    {
-        if (Engine.GetMainLoop() is SceneTree sceneTree)
-        {
-            await sceneTree.ToSignal(sceneTree, SceneTree.SignalName.ProcessFrame);
-        }
-        else
-        {
-            await Task.Delay(16);
         }
     }
 
@@ -978,26 +927,16 @@ internal static class CardChoiceCheckpointService
 
     private static void ClearChoiceCancellationMarker(object queue)
     {
-        // 0.110 stored this state as a bool. 0.111 keeps the action which started
-        // cancellation instead, so timeline interruption must support both layouts.
-        bool cleared = false;
-        if (ReflectionUtil.Field(queue.GetType(), "actionCancellingPlayCardActions") != null)
-        {
-            ReflectionUtil.SetField(queue, "actionCancellingPlayCardActions", null);
-            cleared = true;
-        }
-
-        if (ReflectionUtil.Field(queue.GetType(), "isCancellingPlayCardActions") != null)
-        {
-            ReflectionUtil.SetField(queue, "isCancellingPlayCardActions", false);
-            cleared = true;
-        }
-
-        if (!cleared)
+        // Only warns: this runs after the choice is already canceled, so throwing here
+        // would leave the action half executed.
+        if (ReflectionUtil.Field(queue.GetType(), "actionCancellingPlayCardActions") == null)
         {
             MainFile.Logger.Warn(
                 "Could not find the action-queue card-choice cancellation marker.");
+            return;
         }
+
+        ReflectionUtil.SetField(queue, "actionCancellingPlayCardActions", null);
     }
 
     private static void FinishReplay(GameAction? action)
@@ -1099,15 +1038,10 @@ internal sealed class ReplayCardSelector : MegaCrit.Sts2.Core.TestSupport.ICardS
         CardChoiceCheckpointService.OnTargetChoiceReached();
         Task<IReadOnlyList<CardModel>> selectionTask =
             request.ShowSelectionAsync(availableCards, minSelect, maxSelect);
-        Task completedTask = await Task.WhenAny(
+        await Task.WhenAny(
             selectionTask,
             _interruptionCompletionSource.Task);
         ThrowIfInterruptionRequested();
-        if (!ReferenceEquals(completedTask, selectionTask))
-        {
-            ThrowIfInterruptionRequested();
-        }
-
         IReadOnlyList<CardModel> selectedCards = await selectionTask;
         ThrowIfInterruptionRequested();
         if (!_branched)
@@ -1161,7 +1095,6 @@ internal sealed class CardChoiceReplaySequence
     private readonly uint? _targetId;
     private readonly uint _potionIndex;
     private readonly CombatState? _hookReplayState;
-    private readonly HookChoiceReplayKind _hookReplayKind;
     private readonly AbstractModel? _fallbackSourceModel;
 
     private CardChoiceReplaySequence(PlayCardAction action)
@@ -1186,16 +1119,14 @@ internal sealed class CardChoiceReplaySequence
 
     private CardChoiceReplaySequence(
         CombatState hookReplayState,
-        Player player,
-        HookChoiceReplayKind hookReplayKind)
+        Player player)
     {
         _hookReplayState = hookReplayState;
         _player = player;
-        _hookReplayKind = hookReplayKind;
     }
 
-    public bool IsHookReplay => _hookReplayKind != HookChoiceReplayKind.None;
-    public bool IsTurnStartHookReplay => _hookReplayKind == HookChoiceReplayKind.TurnStart;
+    public bool IsHookReplay => _hookReplayState != null;
+
     public bool HasChoices => _choices.Count > 0;
     public AbstractModel? FallbackSourceModel => _fallbackSourceModel;
 
@@ -1216,20 +1147,7 @@ internal sealed class CardChoiceReplaySequence
         CombatState state,
         Player player)
     {
-        return new CardChoiceReplaySequence(
-            state,
-            player,
-            HookChoiceReplayKind.TurnStart);
-    }
-
-    public static CardChoiceReplaySequence FromTurnEnd(
-        CombatState state,
-        Player player)
-    {
-        return new CardChoiceReplaySequence(
-            state,
-            player,
-            HookChoiceReplayKind.TurnEnd);
+        return new CardChoiceReplaySequence(state, player);
     }
 
     public CardChoiceRecord AddChoice(
@@ -1307,18 +1225,7 @@ internal sealed class CardChoiceReplaySequence
     {
         try
         {
-            switch (_hookReplayKind)
-            {
-                case HookChoiceReplayKind.TurnStart:
-                    await ReplayTurnStartAsync();
-                    break;
-                case HookChoiceReplayKind.TurnEnd:
-                    await ReplayTurnEndAsync();
-                    break;
-                default:
-                    throw new InvalidOperationException(
-                        "This choice sequence is not a hook replay.");
-            }
+            await ReplayTurnStartAsync();
         }
         catch (OperationCanceledException) when (selector.IsInterruptionRequested)
         {
@@ -1347,43 +1254,6 @@ internal sealed class CardChoiceReplaySequence
         RunManager.Instance.ActionExecutor.Unpause();
         RunManager.Instance.ActionQueueSynchronizer.SetCombatState(
             ActionSynchronizerCombatState.PlayPhase);
-    }
-
-    private async Task ReplayTurnEndAsync()
-    {
-        CombatState state = _hookReplayState ??
-                            throw new InvalidOperationException(
-                                "This choice sequence is not a turn-end replay.");
-        CombatRuntimeStateCleanup.SetEndingPlayerTurnPhaseOne(true);
-        try
-        {
-            RunManager.Instance.ActionQueueSynchronizer.SetCombatState(
-                ActionSynchronizerCombatState.EndTurnPhaseOne);
-            Task endTurnTask = (Task)(ReflectionUtil.Method(
-                    typeof(CombatManager),
-                    "EndPlayerTurnPhaseOneInternal",
-                    Type.EmptyTypes)
-                ?.Invoke(CombatManager.Instance, null) ??
-                throw new MissingMethodException(
-                    typeof(CombatManager).FullName,
-                    "EndPlayerTurnPhaseOneInternal"));
-            await endTurnTask;
-            if (!CombatManager.Instance.IsInProgress ||
-                !ReferenceEquals(CombatManager.Instance.DebugOnlyGetState(), state))
-            {
-                return;
-            }
-
-            Player localPlayer = LocalContext.GetMe(state) ??
-                                 throw new InvalidOperationException(
-                                     "A local player is required to finish turn-end choice replay.");
-            RunManager.Instance.ActionQueueSynchronizer.RequestEnqueue(
-                new ReadyToBeginEnemyTurnAction(localPlayer));
-        }
-        finally
-        {
-            CombatRuntimeStateCleanup.SetEndingPlayerTurnPhaseOne(false);
-        }
     }
 
     private async Task ReplayTurnStartToPlayerControlAsync(
@@ -1467,13 +1337,6 @@ internal enum ReplayableChoiceActionKind
     None,
     PlayCard,
     UsePotion,
-}
-
-internal enum HookChoiceReplayKind
-{
-    None,
-    TurnStart,
-    TurnEnd,
 }
 
 internal sealed record HookChoiceRecording(
@@ -1765,18 +1628,6 @@ internal sealed class CardChoiceRequest
         switch (Presentation)
         {
             case CardChoicePresentation.Hand:
-                {
-                    CardChoiceCheckpointService.StabilizeHandRootTransitionForReplay();
-                    HashSet<Tween> existingTweens =
-                        CardChoiceCheckpointService.CaptureProcessedTweens();
-                    Task<IEnumerable<CardModel>> selectionTask = combatRoom.Ui.Hand.SelectCards(
-                        Prefs,
-                        Filter,
-                        Source);
-                    await CardChoiceCheckpointService.CompleteNewReplayUiAnimationsAsync(
-                        existingTweens);
-                    return (await selectionTask).ToList();
-                }
             case CardChoicePresentation.HandUpgrade:
                 {
                     CardChoiceCheckpointService.StabilizeHandRootTransitionForReplay();
@@ -1786,7 +1637,9 @@ internal sealed class CardChoiceRequest
                         Prefs,
                         Filter,
                         Source,
-                        NPlayerHand.Mode.UpgradeSelect);
+                        Presentation == CardChoicePresentation.HandUpgrade
+                            ? NPlayerHand.Mode.UpgradeSelect
+                            : NPlayerHand.Mode.SimpleSelect);
                     await CardChoiceCheckpointService.CompleteNewReplayUiAnimationsAsync(
                         existingTweens);
                     return (await selectionTask).ToList();

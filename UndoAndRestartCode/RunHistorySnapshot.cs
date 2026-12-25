@@ -17,11 +17,9 @@ internal sealed class RunHistorySnapshot
     {
         _runState = runState;
         _actFloor = runState.ActFloor;
-        _visitedMapCoords =
-            (List<MapCoord>)ObjectGraphSnapshot.CloneValue(runState.VisitedMapCoords.ToList())!;
+        _visitedMapCoords = runState.VisitedMapCoords.ToList();
         _mapPointHistory = CloneHistory(runState.MapPointHistory);
-        _visitedEventIds =
-            (HashSet<ModelId>)ObjectGraphSnapshot.CloneValue(runState.VisitedEventIds.ToHashSet())!;
+        _visitedEventIds = runState.VisitedEventIds.ToHashSet();
     }
 
     public static RunHistorySnapshot Capture(RunState runState)
@@ -32,15 +30,11 @@ internal sealed class RunHistorySnapshot
     public void Restore()
     {
         _runState.ActFloor = _actFloor;
-        ReplacePrivateList(
-            "_visitedMapCoords",
-            (List<MapCoord>)ObjectGraphSnapshot.CloneValue(_visitedMapCoords)!);
+        ReplacePrivateList("_visitedMapCoords", _visitedMapCoords);
         ReplacePrivateList(
             "_mapPointHistory",
             CloneHistory(_mapPointHistory));
-        ReplacePrivateSet(
-            "_visitedEventIds",
-            (HashSet<ModelId>)ObjectGraphSnapshot.CloneValue(_visitedEventIds)!);
+        ReplacePrivateSet("_visitedEventIds", _visitedEventIds);
     }
 
     private void ReplacePrivateList<T>(string fieldName, IEnumerable<T> values)

@@ -1,6 +1,7 @@
 using System.Collections;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -14,43 +15,20 @@ namespace UndoAndRestartCode;
 
 internal static class SnapshotValidator
 {
-    public static void ValidatePlayableState(CombatState state)
-    {
-        ValidateRestoredState(
-            state,
-            requirePlayerControl: true,
-            allowRestoreLock: false);
-    }
-
-    public static void ValidateCardChoiceReplayBaseState(CombatState state)
-    {
-        ValidateRestoredState(
-            state,
-            requirePlayerControl: false,
-            allowRestoreLock: false);
-    }
-
     public static void ValidatePlayableStateDuringRestore(CombatState state)
     {
-        ValidateRestoredState(
-            state,
-            requirePlayerControl: true,
-            allowRestoreLock: true);
+        ValidateRestoredState(state, requirePlayerControl: true);
     }
 
     public static void ValidateCardChoiceReplayBaseStateDuringRestore(
         CombatState state)
     {
-        ValidateRestoredState(
-            state,
-            requirePlayerControl: false,
-            allowRestoreLock: true);
+        ValidateRestoredState(state, requirePlayerControl: false);
     }
 
     private static void ValidateRestoredState(
         CombatState state,
-        bool requirePlayerControl,
-        bool allowRestoreLock)
+        bool requirePlayerControl)
     {
         List<string> errors = new();
         HashSet<CardModel> runCards = ReflectionUtil
@@ -127,11 +105,7 @@ internal static class SnapshotValidator
             errors.Add("Card or potion effect depth is non-zero after restore.");
         }
 
-        ValidatePlayerControlState(
-            state,
-            errors,
-            requirePlayerControl,
-            allowRestoreLock);
+        ValidatePlayerControlState(state, errors, requirePlayerControl);
 
         if (errors.Count == 0)
         {
@@ -188,28 +162,17 @@ internal static class SnapshotValidator
     private static void ValidatePlayerControlState(
         CombatState state,
         List<string> errors,
-        bool requirePlayerControl,
-        bool allowRestoreLock)
+        bool requirePlayerControl)
     {
         if (state.CurrentSide != CombatSide.Player)
         {
             return;
         }
 
-        // During restore, the manager and hand locks are expected to remain held
-        // until validation finishes. Outside restore, playable snapshots require
-        // those locks to be released. Keep the two modes in separate branches so
-        // a correctly held restore lock cannot fall through as a control failure.
-        if (allowRestoreLock)
+        // The manager and hand locks must remain held until validation finishes.
+        if (!CombatManager.Instance.PlayerActionsDisabled)
         {
-            if (!CombatManager.Instance.PlayerActionsDisabled)
-            {
-                errors.Add("The player-action restore lock was released during validation.");
-            }
-        }
-        else if (requirePlayerControl && CombatManager.Instance.PlayerActionsDisabled)
-        {
-            errors.Add("Player actions remain disabled after restore.");
+            errors.Add("The player-action restore lock was released during validation.");
         }
 
         if (requirePlayerControl &&
@@ -245,17 +208,9 @@ internal static class SnapshotValidator
             errors.Add("The hand remains in peek mode after restore.");
         }
 
-        bool handDisabled = ReflectionUtil.GetRequiredField<bool>(hand, "_isDisabled");
-        if (allowRestoreLock)
+        if (!ReflectionUtil.GetRequiredField<bool>(hand, "_isDisabled"))
         {
-            if (!handDisabled)
-            {
-                errors.Add("The hand restore lock was released during validation.");
-            }
-        }
-        else if (handDisabled)
-        {
-            errors.Add("The hand remains disabled after restore.");
+            errors.Add("The hand restore lock was released during validation.");
         }
 
         if (ReflectionUtil.GetField<int>(hand, "_draggedHolderIndex") >= 0)
@@ -270,7 +225,7 @@ internal static class SnapshotValidator
             errors.Add("The hand still has card holders awaiting play after restore.");
         }
 
-        Player? localPlayer = state.Players.FirstOrDefault();
+        Player? localPlayer = LocalContext.GetMe(state.Players) ?? state.Players.FirstOrDefault();
         CardPile? restoredHand = localPlayer?.PlayerCombatState?.Hand;
         if (restoredHand != null)
         {
@@ -298,17 +253,6 @@ internal static class SnapshotValidator
         if (selectedContainer?.GetChildren().OfType<NCardHolder>().Any() == true)
         {
             errors.Add("The selected-card container still contains hand cards after restore.");
-        }
-
-        if (requirePlayerControl && !allowRestoreLock)
-        {
-            bool canPlayCards =
-                (bool)(ReflectionUtil.Method(typeof(NPlayerHand), "CanPlayCards")!
-                    .Invoke(hand, null) ?? false);
-            if (!canPlayCards)
-            {
-                errors.Add("NPlayerHand.CanPlayCards returned false after restore.");
-            }
         }
     }
 }

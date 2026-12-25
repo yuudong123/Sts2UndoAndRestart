@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Vfx.Forms;
+using MegaCrit.Sts2.Core.Nodes.Vfx.Utilities;
 
 namespace UndoAndRestartCode;
 
@@ -295,27 +296,38 @@ internal sealed class CombatVisualSnapshot
             Node? stateDisplay = ReflectionUtil.GetField<Node>(node, "_stateDisplay");
             if (stateDisplay != null)
             {
-                foreach (string fieldName in new[] { "_showHideTween", "_hoverTween" })
-                {
-                    ReflectionUtil.GetField<Tween>(stateDisplay, fieldName)?.Kill();
-                    ReflectionUtil.SetField(stateDisplay, fieldName, null);
-                }
+                ReflectionUtil.GetField<Tween>(stateDisplay, "_showHideTween")?.Kill();
+                ReflectionUtil.SetField(stateDisplay, "_showHideTween", null);
+                FinishTween(stateDisplay, "_hoverTween");
 
                 Node? healthBar = ReflectionUtil.GetField<Node>(stateDisplay, "_healthBar");
                 if (healthBar != null)
                 {
-                    foreach (string fieldName in new[]
-                             {
-                                 "_blockTween",
-                                 "_hpLabelFadeTween",
-                                 "_middlegroundTween",
-                             })
+                    foreach (string fieldName in new[] { "_blockTween", "_hpLabelFadeTween" })
                     {
                         ReflectionUtil.GetField<Tween>(healthBar, fieldName)?.Kill();
                         ReflectionUtil.SetField(healthBar, fieldName, null);
                     }
+
+                    FinishTween(healthBar, "_middlegroundTween");
                 }
             }
+        }
+
+        /// <summary>
+        /// Jumps a tween to its end values before dropping it, for properties that
+        /// nothing else sets again: killing it midway would leave them half-way.
+        /// </summary>
+        private static void FinishTween(Node owner, string fieldName)
+        {
+            // The game kills some of these without clearing the field.
+            if (ReflectionUtil.GetField<Tween>(owner, fieldName) is { } tween && tween.IsValid())
+            {
+                tween.CustomStep(10.0);
+                tween.Kill();
+            }
+
+            ReflectionUtil.SetField(owner, fieldName, null);
         }
 
         private static void NormalizeModelDrivenUi(NCreature node, Creature creature)
@@ -373,6 +385,9 @@ internal sealed class CombatVisualSnapshot
                 }
                 block.Modulate = Opaque(block.Modulate);
                 block.SelfModulate = Opaque(block.SelfModulate);
+                // RefreshValues plays the block-broken effect when the block icon is still
+                // shown at 0 block, and shows the icon again when there is block.
+                block.Visible = false;
             }
 
             if (ReflectionUtil.GetField<Control>(healthBar, "_hpLabel") is { } hpLabel)
@@ -436,9 +451,10 @@ internal sealed class CombatVisualSnapshot
 
         public static FormVfxState Capture(NCreature node, Creature creature)
         {
-            Control? holder = ReflectionUtil.GetField<Control>(
-                node.Visuals,
-                "_formVfxHolder");
+            // 0.111 exposes the holder as a public property. The former private
+            // _formVfxHolder field no longer exists, so reflection returned null and
+            // every form VFX was silently skipped.
+            Control? holder = node.Visuals.FormVfxHolder;
             NFormVfx? vfx = holder?.GetChildren().OfType<NFormVfx>().FirstOrDefault();
             if (vfx == null || !GodotObject.IsInstanceValid(vfx))
             {
@@ -455,9 +471,7 @@ internal sealed class CombatVisualSnapshot
 
         public void Restore(NCreature node, Creature creature)
         {
-            Control? holder = ReflectionUtil.GetField<Control>(
-                node.Visuals,
-                "_formVfxHolder");
+            Control? holder = node.Visuals.FormVfxHolder;
             if (holder == null || !GodotObject.IsInstanceValid(holder))
             {
                 return;
@@ -498,9 +512,12 @@ internal sealed class CombatVisualSnapshot
 
         private static void ForceVisualState(NFormVfx vfx, bool isActive)
         {
-            object? valueRamp = ReflectionUtil.GetField<object>(vfx, "_valueRamp");
-            ReflectionUtil.Method(valueRamp?.GetType() ?? typeof(object), "ForceValue", typeof(float))
-                ?.Invoke(valueRamp, new object[] { isActive ? 1f : 0f });
+            // Only some form VFX (Echo/Serpent/Void) own a value ramp.
+            NValueRamp? valueRamp = ReflectionUtil.GetField<NValueRamp>(vfx, "_valueRamp");
+            if (valueRamp != null && GodotObject.IsInstanceValid(valueRamp))
+            {
+                valueRamp.ForceValue(isActive ? 1f : 0f);
+            }
 
             foreach (string methodName in new[]
                      {

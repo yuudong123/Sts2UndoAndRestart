@@ -2,7 +2,6 @@ using System.Collections;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -13,7 +12,6 @@ internal static class CombatRuntimeStateCleanup
     private const int StaleRuntimeBlockerMinObservations = 5;
     private const ulong StaleRuntimeBlockerMinMillis = 1500;
 
-    private static string? _observedRuntimeBlockerReason;
     private static int _observedRuntimeBlockerCount;
     private static ulong _observedRuntimeBlockerFirstTick;
 
@@ -34,28 +32,6 @@ internal static class CombatRuntimeStateCleanup
         ReflectionUtil.GetRequiredField<HashSet<Player>>(
             turnState,
             "<PlayersReadyToBeginEnemyTurn>k__BackingField").Clear();
-    }
-
-    public static bool TryClearStaleEndingTurnFlagsIfPlayerControlAvailable(
-        CombatState state,
-        bool allowRestoreInputLock = false)
-    {
-        if (!CanTreatCurrentStateAsPlayable(state, allowRestoreInputLock) ||
-            HasPendingRuntimeWork())
-        {
-            return false;
-        }
-
-        object? turnState = GetCurrentTurnState(state);
-        if (turnState == null)
-        {
-            return false;
-        }
-
-        ReflectionUtil.SetRequiredField(turnState, "<EndingPlayerTurnPhaseOne>k__BackingField", false);
-        ReflectionUtil.SetRequiredField(turnState, "<EndingPlayerTurnPhaseTwo>k__BackingField", false);
-        MainFile.Logger.Info("Cleared stale ending-turn flags while player control was available.");
-        return true;
     }
 
     public static object? GetCurrentTurnState(CombatState? expectedState = null)
@@ -80,21 +56,8 @@ internal static class CombatRuntimeStateCleanup
         return turnState;
     }
 
-    public static void SetEndingPlayerTurnPhaseOne(bool value)
-    {
-        object turnState = GetCurrentTurnState() ??
-                           throw new InvalidOperationException(
-                               "Current combat turn state is unavailable.");
-        ReflectionUtil.SetRequiredField(
-            turnState,
-            "<EndingPlayerTurnPhaseOne>k__BackingField",
-            value);
-    }
-
-    public static bool TryRecoverStaleRuntimeBlocker(
-        string reason,
-        RuntimeBlockerKind kind,
-        object blocker,
+    public static bool TryRecoverStaleEffectDepth(
+        Dictionary<Player, int> effectDepth,
         bool allowRestoreInputLock = false)
     {
         if (!CanConsiderRuntimeBlockerStale(allowRestoreInputLock))
@@ -104,9 +67,8 @@ internal static class CombatRuntimeStateCleanup
         }
 
         ulong now = Time.GetTicksMsec();
-        if (_observedRuntimeBlockerReason != reason)
+        if (_observedRuntimeBlockerCount == 0)
         {
-            _observedRuntimeBlockerReason = reason;
             _observedRuntimeBlockerCount = 1;
             _observedRuntimeBlockerFirstTick = now;
             return false;
@@ -119,40 +81,16 @@ internal static class CombatRuntimeStateCleanup
             return false;
         }
 
-        return kind switch
-        {
-            RuntimeBlockerKind.EffectDepth => ClearStaleEffectDepth(blocker),
-            RuntimeBlockerKind.ReceivedChoices => ClearStaleSingleplayerReceivedChoices(blocker),
-            _ => false,
-        };
-    }
-
-    public static void ResetRuntimeBlockerObservation()
-    {
-        _observedRuntimeBlockerReason = null;
-        _observedRuntimeBlockerCount = 0;
-        _observedRuntimeBlockerFirstTick = 0;
-    }
-
-    private static bool ClearStaleEffectDepth(object blocker)
-    {
-        ((Dictionary<Player, int>)blocker).Clear();
+        effectDepth.Clear();
         MainFile.Logger.Warn("Cleared stale card/potion effect depth after player control was available.");
         ResetRuntimeBlockerObservation();
         return true;
     }
 
-    private static bool ClearStaleSingleplayerReceivedChoices(object blocker)
+    public static void ResetRuntimeBlockerObservation()
     {
-        if (RunManager.Instance.NetService.Type != NetGameType.Singleplayer)
-        {
-            return false;
-        }
-
-        ((IList)blocker).Clear();
-        MainFile.Logger.Warn("Cleared stale singleplayer received-choice state after player control was available.");
-        ResetRuntimeBlockerObservation();
-        return true;
+        _observedRuntimeBlockerCount = 0;
+        _observedRuntimeBlockerFirstTick = 0;
     }
 
     private static bool CanConsiderRuntimeBlockerStale(
@@ -189,7 +127,7 @@ internal static class CombatRuntimeStateCleanup
                state.Players.All(player => player.PlayerCombatState?.Phase == PlayerTurnPhase.Play);
     }
 
-    private static bool HasImmediateRuntimeWork()
+    internal static bool HasImmediateRuntimeWork()
     {
         return !RunManager.Instance.ActionQueueSet.IsEmpty ||
                RunManager.Instance.ActionExecutor.IsRunning ||
@@ -200,7 +138,7 @@ internal static class CombatRuntimeStateCleanup
     {
         try
         {
-            return HasPendingRuntimeWorkCore();
+            return FindRuntimeBlocker(out _) != null;
         }
         catch (Exception ex)
         {
@@ -209,11 +147,27 @@ internal static class CombatRuntimeStateCleanup
         }
     }
 
-    private static bool HasPendingRuntimeWorkCore()
+    /// <summary>
+    /// The reason the action runtime is not idle, or null when it is. Only inspects.
+    /// <paramref name="activeEffectDepth"/> is set when the blocker is the card or
+    /// potion effect depth, the only one that can go stale.
+    /// </summary>
+    internal static string? FindRuntimeBlocker(out Dictionary<Player, int>? activeEffectDepth)
     {
-        if (HasImmediateRuntimeWork())
+        activeEffectDepth = null;
+        if (!RunManager.Instance.ActionQueueSet.IsEmpty)
         {
-            return true;
+            return "action queue is not empty";
+        }
+
+        if (RunManager.Instance.ActionExecutor.IsRunning)
+        {
+            return "action executor task is running";
+        }
+
+        if (RunManager.Instance.ActionExecutor.CurrentlyRunningAction != null)
+        {
+            return "action executor retained an action";
         }
 
         IList waitingActions = ReflectionUtil.GetRequiredField<IList>(
@@ -221,7 +175,7 @@ internal static class CombatRuntimeStateCleanup
             "_actionsWaitingForResumption");
         if (waitingActions.Count > 0)
         {
-            return true;
+            return "an action is waiting for a player choice";
         }
 
         IList hookActions = ReflectionUtil.GetRequiredField<IList>(
@@ -232,7 +186,7 @@ internal static class CombatRuntimeStateCleanup
             "_requestedActionsWaitingForPlayerTurn");
         if (hookActions.Count > 0 || requestedActions.Count > 0)
         {
-            return true;
+            return "synchronized actions are still pending";
         }
 
         Dictionary<Player, int> effectDepth = ReflectionUtil.GetRequiredField<Dictionary<Player, int>>(
@@ -240,18 +194,13 @@ internal static class CombatRuntimeStateCleanup
             "_cardOrPotionEffectDepth");
         if (effectDepth.Values.Any(depth => depth != 0))
         {
-            return true;
+            activeEffectDepth = effectDepth;
+            return "card or potion effect is still executing";
         }
 
         IList receivedChoices = ReflectionUtil.GetRequiredField<IList>(
             RunManager.Instance.PlayerChoiceSynchronizer,
             "_receivedChoices");
-        return receivedChoices.Count > 0;
+        return receivedChoices.Count > 0 ? "player choice is pending" : null;
     }
-}
-
-internal enum RuntimeBlockerKind
-{
-    EffectDepth,
-    ReceivedChoices,
 }

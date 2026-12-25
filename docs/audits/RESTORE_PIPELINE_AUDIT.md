@@ -82,6 +82,25 @@ safely, and defers `NodePool.Free`. Direct `QueueFree()` bypasses that contract.
 All restore-owned retirement of combat cards, holders, potions, relics, orbs,
 powers, and Sovereign Blade VFX now uses `QueueFreeSafely()`.
 
+`NodePool.Free` does not check whether the node is still alive, and `Get` hands
+out whatever is on its free list. A pooled `NCard` therefore must reach the pool
+exactly once and must never be destroyed while the pool can still see it:
+
+- a second return lets the pool give one node to two owners;
+- destroying a pooled card (raw `QueueFree`, or freeing a non-pooled parent such
+  as a hand holder with the card still attached) can leave a disposed object on
+  the free list, which later fails in `NCard.OnReturnedFromPool` during a draw
+  and kills the combat turn loop.
+
+Every restore path retires card nodes through
+`TransientCardVfxCleanup.RetireCardNode`. A card referenced by an active
+old-timeline visual task is only hidden, and parked on the combat UI when it
+sits where `NCard.FindOnTable` searches (play container/queue) or has no
+parent; the task returns it when it finishes. Hand holders are retired through
+`CombatSnapshot.RetireHandHolder`, which detaches the card before the holder is
+freed. An idle quick-exhaust VFX that has not reached `_isFinishing` is left
+hidden: removing it or its card would free the card twice.
+
 ### Creature presentation cancellation
 
 `NCreature.AnimDie` continues after the combat model has changed. It can await
@@ -190,7 +209,9 @@ that can change when snapshot limits trim the list.
 
 ## Transient VFX Ownership
 
-The following asynchronous visual writers are tracked:
+The following asynchronous visual writers are tracked (the table in
+`CardVfxTrackingPatches.cs`; a target the game no longer has is logged as a
+warning at startup and skipped):
 
 - `NCardExhaustQuickVfx.PlayAnimation`
 - `NCardExhaustVfx.PlayAnimation`
@@ -222,15 +243,14 @@ it still owns the card node.
 
 ## 0.111 Compatibility Changes
 
-- Card-choice queue cancellation accepts both the old boolean
-  `isCancellingPlayCardActions` and the 0.111 action reference
-  `actionCancellingPlayCardActions`.
-- Turn-end hook replay invokes the now-private
-  `CombatManager.EndPlayerTurnPhaseOneInternal()` through an exact reflection
-  lookup.
+- Card-choice queue cancellation clears the 0.111 action reference
+  `actionCancellingPlayCardActions` and only warns when that field is missing.
+- Card choices opened by end-of-turn hooks have no checkpoint, and undo is
+  blocked until they are answered: interrupting one would end the combat turn
+  loop.
 - Harmony patches use the private method name string rather than `nameof`.
 - Input settings use the 0.111 field name `commandToLocTitle`.
-- Turn-start and turn-end hook choices may be restored from their native
+- Turn-start hook choices may be restored from their native
   non-`Play` phase after interruption once the action runtime is empty. A hook
   action canceled while still waiting to execute also cancels its pending
   execution-start signal so rapid navigation cannot strand replay.
@@ -257,7 +277,8 @@ Manual combat verification still required after each engine update:
 2. Full exhaust from hand, play pile, draw pile, and discard pile.
 3. First action of turn, then repeated undo/redo (Poke/repeatable-card case).
 4. Generated-card choice, chained choices, and branch at the target choice.
-5. Turn-start and turn-end hook choices; interrupt each with both directions.
+5. Turn-start hook choices; interrupt each with both directions. An end-of-turn
+   choice (Stampede with an Attack that opens one) blocks undo until answered.
 6. Potion use/discard and a potion that opens card selection.
 7. Transform, upgrade, enchant, smith, card-fly-power, and shuffle VFX during
    navigation.
@@ -282,7 +303,8 @@ For a future STS2 build:
 
 1. Hash and archive the new `sts2.dll` analysis under `.analysis/sts2`.
 2. Diff the decompiled methods named in this document before changing the mod.
-3. Verify every reflected field and exact Harmony target.
+3. Verify every reflected field and exact Harmony target, and check `godot.log`
+   for `is not tracked` warnings about card VFX tasks.
 4. Build against the new runtime.
 5. Run the startup smoke test before combat testing.
 6. Execute the manual matrix above, prioritizing quick/full exhaust and card

@@ -1,6 +1,7 @@
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
@@ -10,8 +11,9 @@ using MegaCrit.Sts2.Core.Runs;
 namespace UndoAndRestartCode;
 
 /// <summary>
-/// Restart Floor button in the top bar, shown with the on-screen Undo / Redo
-/// buttons option: the same end-turn stone slab, with the action written on it.
+/// Restart Floor button in the top bar, shown in singleplayer when
+/// <see cref="UndoAndRestartConfig.EnableRestartButton"/> is on: the same end-turn
+/// stone slab as the Undo / Redo buttons, with the action written on it.
 /// It starts left of the leftmost top-right icon and follows that group; holding
 /// it for <see cref="HoldSeconds"/> lets it slide along the top bar, left of those icons. A
 /// click asks for confirmation before restarting.
@@ -74,7 +76,7 @@ internal static class TopBarRestartButton
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        ScreenButtonsOverlay.ApplyGameFont(label);
+        UiStyle.ApplyGameFont(label, FontType.Bold);
         label.AddThemeFontSizeOverride("font_size", FontSize);
         label.AddThemeColorOverride("font_color", TextColor);
         label.AddThemeColorOverride("font_outline_color", new Color(0.12f, 0.1f, 0.08f));

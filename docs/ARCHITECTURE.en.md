@@ -8,8 +8,8 @@ This mod stores and restores Slay the Spire 2 combat state directly. It does not
 
 ```text
 MainFile
-  -> Registers Harmony patches
   -> Loads configuration
+  -> Registers Harmony patches (removes all of them on failure)
   -> Subscribes to CombatManager events
 
 UndoRedoPatches
@@ -42,7 +42,7 @@ FloorRestartService
 
 1. When a major action starts, such as playing a card, using a potion, discarding a potion, or ending the turn, `UndoRedoPatches` calls `UndoRedoManager.CaptureBeforeAction`.
 2. When the action `Task` completes, `CaptureAfterActionAsync` schedules a capture for the next stable player-control boundary.
-3. Stability is checked again from boundaries such as `ActionExecutor.AfterActionFinished`, `ActionQueueSynchronizer.PlayPhase`, and `CombatManager.PlayerActionsDisabledChanged`.
+3. Stability is checked again from boundaries such as `ActionExecutor.AfterActionFinished`, `CombatManager.TurnStarted`, and `CombatManager.PlayerActionsDisabledChanged`. The check has no time limit while a snapshot is needed and stops when the combat ends.
 4. Once the game is actually capturable, `CombatSnapshot.Capture` stores the current state.
 5. No partial state fingerprint is used. Actions that only change relic counters or mod-owned internal fields still receive independent snapshots.
 6. Action completion metadata is keyed by the exact `GameAction` and accepted only from the current timeline generation.
@@ -85,6 +85,7 @@ Assigning `null` to `NCreature.DeathAnimationTask` does not cancel a running `An
 - Finished extra rewards are preserved when restarting from a completed reward screen.
 - Unfinished extra rewards created during an active combat are cleared before restarting.
 - The current run scene is cleaned up, then the saved room is loaded again.
+- A failure between the cleanup and the loaded room returns to the main menu. The save file is untouched, so the run can be continued.
 
 ## Settings and Input
 
@@ -99,7 +100,7 @@ Assigning `null` to `NCreature.DeathAnimationTask` does not cancel a running `An
   - Redo: right arrow
   - Restart floor: `F5`
 
-If the player binds a key through the game's input settings, that binding takes priority over the fallback key. Undo/redo hotkeys are ignored while the player is typing into console-like controls, `LineEdit`, or `TextEdit`.
+If the player binds a key for an action in either the mouse+keyboard or keyboard-only column of the input settings, that action's fallback key is disabled in every mode and only the bound key works. Keyboard-only mode never uses the ←/→ fallbacks because the arrow keys drive vanilla navigation there. Undo/redo hotkeys are ignored while the player is typing into console-like controls, `LineEdit`, or `TextEdit`.
 The M4/M5 option adds Godot raw side-button events to the existing undo/redo path without replacing or disabling the keyboard bindings in the game's input settings.
 
 ## Multiplayer Policy

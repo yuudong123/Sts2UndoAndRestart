@@ -1,5 +1,4 @@
 using Godot;
-using System.Collections;
 using System.Diagnostics;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Actions;
@@ -15,10 +14,6 @@ namespace UndoAndRestartCode;
 
 internal static class UndoRedoManager
 {
-    public const long LeftArrowKeyCode = 4194319;
-    public const long RightArrowKeyCode = 4194321;
-    public const long QuickRestartKeyCode = 4194336;
-
     private static readonly List<UndoCheckpoint> Checkpoints = new();
     private static readonly List<ActionHistoryEntry> ActionEntries = new();
     private static CombatState? _sessionState;
@@ -106,12 +101,6 @@ internal static class UndoRedoManager
         }
     }
 
-    public static void PrepareNextTurnStartEntry()
-    {
-        // 실제 턴 번호는 OnPlayerTurnStarted에서 정해짐. 강제 턴 종료 경로에서도 표식 유지해야 함.
-        _pendingTurnStartTurnNumber ??= -1;
-    }
-
     public static void OnPlayerTurnStarted(CombatState state)
     {
         StartSessionIfNeeded(state);
@@ -139,11 +128,6 @@ internal static class UndoRedoManager
             _pendingTurnStartTurnNumber = turnNumber;
             MainFile.Logger.Info($"Queued turn-start snapshot for turn {turnNumber}.");
         }
-    }
-
-    public static async Task CaptureAfterActionAsync(Task original, GameAction action, string reason)
-    {
-        await CaptureAfterActionAsync(original, action, reason, null);
     }
 
     public static async Task CaptureAfterActionAsync(
@@ -282,7 +266,7 @@ internal static class UndoRedoManager
     {
         for (int frame = 0; frame < 240 && _navigationInProgress; frame++)
         {
-            await AwaitProcessFramesAsync(1, CancellationToken.None);
+            await GodotFrames.NextProcessFrameAsync();
         }
 
         if (_navigationInProgress)
@@ -347,9 +331,7 @@ internal static class UndoRedoManager
             CardChoiceCheckpointService.InvalidateTimelineAsyncWork();
             _isRestoring = true;
             restoreScope.Reassert();
-            await replayBaseSnapshot.RestoreAsync(
-                validate: false,
-                cancellationToken);
+            await replayBaseSnapshot.RestoreAsync(cancellationToken);
             SnapshotValidator.ValidatePlayableStateDuringRestore(state);
 
             Checkpoints.RemoveRange(
@@ -383,23 +365,14 @@ internal static class UndoRedoManager
         finally
         {
             _isRestoring = false;
-            if (requestId == _navigationRequestId)
-            {
-                _navigationInProgress = false;
-            }
-            restoreScope?.Dispose();
+            EndNavigation(requestId, restoreScope);
         }
-    }
-
-    public static void CapturePlayerControlReady()
-    {
-        RequestPlayerControlReadyCapture("explicit player-control request");
     }
 
     public static void RequestPlayerControlReadyCapture(string source)
     {
         int requestId = ++_readyCaptureRequestId;
-        _ = CapturePlayerControlReadyWhenStable(requestId, source);
+        TaskHelper.RunSafely(CapturePlayerControlReadyWhenStable(requestId, source));
     }
 
     public static void RequestForcedPlayerControlReadyCapture(string source)
@@ -604,7 +577,6 @@ internal static class UndoRedoManager
             }
 
             MainFile.Logger.Info($"Captured snapshot {_cursor + 1}/{Checkpoints.Count}: {reason}");
-            ActionHistoryOverlay.Refresh();
             return _cursor;
         }
         catch (Exception ex)
@@ -684,6 +656,16 @@ internal static class UndoRedoManager
             return false;
         }
 
+        // Checked before the navigation starts: that would cancel an open card choice.
+        if (_cursor >= 0 &&
+            _cursor < Checkpoints.Count &&
+            ReferenceEquals(Checkpoints[_cursor], targetCheckpoint))
+        {
+            MainFile.Logger.Info(
+                $"Snapshot restore ignored via {source}: already at snapshot {_cursor + 1}.");
+            return false;
+        }
+
         _navigationInProgress = true;
         int requestId = ++_navigationRequestId;
         _restoreCancellation?.Cancel();
@@ -721,16 +703,13 @@ internal static class UndoRedoManager
                 : null;
         int rollbackCursor = _cursor;
         RestoreExecutionScope? restoreScope = null;
-        bool dispatchQueuedNavigation = false;
         try
         {
             ThrowIfNavigationBecameStale(state, requestId, cancellationToken);
             restoreScope = RestoreExecutionScope.Acquire(state);
 
             if (!wasChoiceNavigation &&
-                (!RunManager.Instance.ActionQueueSet.IsEmpty ||
-                 RunManager.Instance.ActionExecutor.IsRunning ||
-                 RunManager.Instance.ActionExecutor.CurrentlyRunningAction != null))
+                CombatRuntimeStateCleanup.HasImmediateRuntimeWork())
             {
                 MainFile.Logger.Info(
                     $"Snapshot restore canceled via {source}: action runtime changed before the navigation lock.");
@@ -788,19 +767,26 @@ internal static class UndoRedoManager
         }
         finally
         {
-            if (requestId == _navigationRequestId)
-            {
-                _navigationInProgress = false;
-                _choiceNavigationInProgress = false;
-                dispatchQueuedNavigation =
-                    _queuedNavigationDirection.HasValue ||
-                    _queuedNavigationCheckpoint != null;
-            }
-            restoreScope?.Dispose();
-            if (dispatchQueuedNavigation)
-            {
-                Callable.From(DispatchQueuedNavigation).CallDeferred();
-            }
+            EndNavigation(requestId, restoreScope);
+        }
+    }
+
+    private static void EndNavigation(int requestId, RestoreExecutionScope? restoreScope)
+    {
+        bool dispatchQueuedNavigation = false;
+        if (requestId == _navigationRequestId)
+        {
+            _navigationInProgress = false;
+            _choiceNavigationInProgress = false;
+            dispatchQueuedNavigation =
+                _queuedNavigationDirection.HasValue ||
+                _queuedNavigationCheckpoint != null;
+        }
+
+        restoreScope?.Dispose();
+        if (dispatchQueuedNavigation)
+        {
+            Callable.From(DispatchQueuedNavigation).CallDeferred();
         }
     }
 
@@ -878,7 +864,7 @@ internal static class UndoRedoManager
                     $"Waiting to restore via {source}: {blockReason}");
             }
 
-            await AwaitProcessFramesAsync(1, cancellationToken);
+            await GodotFrames.NextProcessFrameAsync(cancellationToken);
         }
 
         MainFile.Logger.Warn(
@@ -930,12 +916,10 @@ internal static class UndoRedoManager
         ClearPendingActionMetadata();
         CardChoiceCheckpointService.InvalidateTimelineAsyncWork();
 
-        bool restoreStarted = false;
         try
         {
             Stopwatch timer = Stopwatch.StartNew();
-            restoreStarted = true;
-            await snapshot.RestoreAsync(validate: false, cancellationToken);
+            await snapshot.RestoreAsync(cancellationToken);
             if (checkpoint.CardChoice == null)
             {
                 SnapshotValidator.ValidatePlayableStateDuringRestore(state);
@@ -972,14 +956,9 @@ internal static class UndoRedoManager
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             MainFile.Logger.Error($"Failed to restore snapshot: {ex}");
-            if (!restoreStarted)
-            {
-                return;
-            }
-
             try
             {
-                await rollbackSnapshot.RestoreAsync(validate: false, cancellationToken);
+                await rollbackSnapshot.RestoreAsync(cancellationToken);
                 _cursor = rollbackCursor;
                 if (rollbackCheckpoint?.CardChoice != null)
                 {
@@ -1020,24 +999,6 @@ internal static class UndoRedoManager
             throw new OperationCanceledException(
                 "The combat or timeline navigation request changed.",
                 cancellationToken);
-        }
-    }
-
-    private static async Task AwaitProcessFramesAsync(
-        int count,
-        CancellationToken cancellationToken)
-    {
-        for (int frame = 0; frame < count; frame++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Engine.GetMainLoop() is SceneTree sceneTree)
-            {
-                await sceneTree.ToSignal(sceneTree, SceneTree.SignalName.ProcessFrame);
-            }
-            else
-            {
-                await Task.Delay(16, cancellationToken);
-            }
         }
     }
 
@@ -1093,11 +1054,10 @@ internal static class UndoRedoManager
             }
             catch
             {
+                // Release only what this call acquired, in reverse order.
                 if (queuesPaused)
                 {
-                    RunManager.Instance.ActionExecutor.Unpause();
                     RunManager.Instance.ActionQueueSet.UnpauseAllPlayerQueues();
-                    executorPaused = false;
                 }
 
                 if (executorPaused)
@@ -1227,46 +1187,47 @@ internal static class UndoRedoManager
 
     private static async Task CapturePlayerControlReadyWhenStable(int requestId, string source)
     {
-        for (int attempt = 0; attempt < 240; attempt++)
+        // A turn-start card choice without a checkpoint can stay open for any length
+        // of time, so a needed snapshot has no time limit. Otherwise the poll only
+        // gives the stale effect-depth recovery in IsRuntimeSettled time to run.
+        for (int attempt = 0; attempt < 240 || NeedsPlayerControlReadySnapshot(); attempt++)
         {
-            if (requestId != _readyCaptureRequestId || _isRestoring)
+            if (requestId != _readyCaptureRequestId ||
+                _isRestoring ||
+                !CombatManager.Instance.IsInProgress ||
+                !RunManager.Instance.IsSingleplayerOrFakeMultiplayer)
             {
                 return;
             }
 
             if (CanCaptureReadySnapshot(out string blockReason))
             {
-                MainFile.Logger.Info($"Player control ready detected via {source} after {attempt} frame(s).");
+                MainFile.Logger.Debug($"Player control ready detected via {source} after {attempt} frame(s).");
                 CapturePlayerControlReadySnapshot();
                 return;
             }
 
-            if (attempt == 0 || attempt == 30 || attempt == 120)
+            if (attempt is 30 or 120 && NeedsPlayerControlReadySnapshot())
             {
                 MainFile.Logger.Info($"Waiting to capture PlayerControlReady via {source}: {blockReason}");
             }
 
-            if (Engine.GetMainLoop() is SceneTree sceneTree)
-            {
-                await sceneTree.ToSignal(sceneTree, SceneTree.SignalName.ProcessFrame);
-            }
-            else
-            {
-                await Task.Delay(16);
-            }
+            await GodotFrames.NextProcessFrameAsync();
         }
+    }
 
-        MainFile.Logger.Info($"Gave up capturing PlayerControlReady via {source}: state did not become stable.");
+    private static bool NeedsPlayerControlReadySnapshot()
+    {
+        return Checkpoints.Count == 0 ||
+               PendingEntries.Count > 0 ||
+               _pendingTurnStartTurnNumber != null ||
+               _forceNextPlayerControlReadySnapshot;
     }
 
     private static void CapturePlayerControlReadySnapshot(
         bool allowTimelineBranch = false)
     {
-        bool needsSnapshot = Checkpoints.Count == 0 ||
-                             PendingEntries.Count > 0 ||
-                             _pendingTurnStartTurnNumber is > 0 ||
-                             _forceNextPlayerControlReadySnapshot;
-        if (!needsSnapshot)
+        if (!NeedsPlayerControlReadySnapshot())
         {
             return;
         }
@@ -1313,7 +1274,7 @@ internal static class UndoRedoManager
 
     private static void CapturePendingTurnStartBeforeAction(string reason)
     {
-        if (_pendingTurnStartTurnNumber is not > 0)
+        if (_pendingTurnStartTurnNumber == null)
         {
             return;
         }
@@ -1354,18 +1315,19 @@ internal static class UndoRedoManager
             allowTimelineBranch: true);
         if (snapshotIndex >= 0)
         {
+            AddPendingTurnStartEntry(snapshotIndex);
+            ActionHistoryOverlay.Refresh();
             MainFile.Logger.Info($"Captured initial snapshot before first player action: {reason}.");
         }
     }
 
     private static void AddPendingTurnStartEntry(int snapshotIndex)
     {
-        if (_pendingTurnStartTurnNumber is not > 0)
+        if (_pendingTurnStartTurnNumber is not int turnNumber)
         {
             return;
         }
 
-        int turnNumber = _pendingTurnStartTurnNumber.Value;
         if (!ActionEntries.Any(entry =>
                 entry.Kind == ActionHistoryEntryKind.TurnStart &&
                 entry.TurnNumber == turnNumber &&
@@ -1383,6 +1345,12 @@ internal static class UndoRedoManager
         }
 
         _pendingTurnStartTurnNumber = null;
+    }
+
+    public static int CurrentPlayerTurnNumber()
+    {
+        CombatState? state = CombatManager.Instance.DebugOnlyGetState();
+        return state == null ? 1 : GetPlayerTurnNumber(state);
     }
 
     private static int GetPlayerTurnNumber(CombatState state)
@@ -1423,89 +1391,21 @@ internal static class UndoRedoManager
         out string reason,
         bool allowRestoreInputLock)
     {
-        if (!RunManager.Instance.ActionQueueSet.IsEmpty)
+        string? blocker = CombatRuntimeStateCleanup.FindRuntimeBlocker(
+            out Dictionary<Player, int>? activeEffectDepth);
+        if (activeEffectDepth == null)
         {
             CombatRuntimeStateCleanup.ResetRuntimeBlockerObservation();
-            reason = "action queue is not empty";
-            return false;
         }
-
-        if (RunManager.Instance.ActionExecutor.IsRunning)
+        else if (CombatRuntimeStateCleanup.TryRecoverStaleEffectDepth(
+                     activeEffectDepth,
+                     allowRestoreInputLock))
         {
-            CombatRuntimeStateCleanup.ResetRuntimeBlockerObservation();
-            reason = "action executor task is running";
-            return false;
+            return IsRuntimeSettled(out reason, allowRestoreInputLock);
         }
 
-        if (RunManager.Instance.ActionExecutor.CurrentlyRunningAction != null)
-        {
-            CombatRuntimeStateCleanup.ResetRuntimeBlockerObservation();
-            reason = "action executor retained an action";
-            return false;
-        }
-
-        IList waitingActions = ReflectionUtil.GetRequiredField<IList>(
-            RunManager.Instance.ActionQueueSet,
-            "_actionsWaitingForResumption");
-        if (waitingActions.Count > 0)
-        {
-            CombatRuntimeStateCleanup.ResetRuntimeBlockerObservation();
-            reason = "an action is waiting for a player choice";
-            return false;
-        }
-
-        IList hookActions = ReflectionUtil.GetRequiredField<IList>(
-            RunManager.Instance.ActionQueueSynchronizer,
-            "_hookActions");
-        IList requestedActions = ReflectionUtil.GetRequiredField<IList>(
-            RunManager.Instance.ActionQueueSynchronizer,
-            "_requestedActionsWaitingForPlayerTurn");
-        if (hookActions.Count > 0 || requestedActions.Count > 0)
-        {
-            CombatRuntimeStateCleanup.ResetRuntimeBlockerObservation();
-            reason = "synchronized actions are still pending";
-            return false;
-        }
-
-        Dictionary<Player, int> effectDepth = ReflectionUtil.GetRequiredField<Dictionary<Player, int>>(
-            CombatManager.Instance,
-            "_cardOrPotionEffectDepth");
-        if (effectDepth.Values.Any(depth => depth != 0))
-        {
-            reason = "card or potion effect is still executing";
-            if (CombatRuntimeStateCleanup.TryRecoverStaleRuntimeBlocker(
-                    reason,
-                    RuntimeBlockerKind.EffectDepth,
-                    effectDepth,
-                    allowRestoreInputLock))
-            {
-                return IsRuntimeSettled(out reason, allowRestoreInputLock);
-            }
-
-            return false;
-        }
-
-        IList receivedChoices = ReflectionUtil.GetRequiredField<IList>(
-            RunManager.Instance.PlayerChoiceSynchronizer,
-            "_receivedChoices");
-        if (receivedChoices.Count > 0)
-        {
-            reason = "player choice is pending";
-            if (CombatRuntimeStateCleanup.TryRecoverStaleRuntimeBlocker(
-                    reason,
-                    RuntimeBlockerKind.ReceivedChoices,
-                    receivedChoices,
-                    allowRestoreInputLock))
-            {
-                return IsRuntimeSettled(out reason, allowRestoreInputLock);
-            }
-
-            return false;
-        }
-
-        CombatRuntimeStateCleanup.ResetRuntimeBlockerObservation();
-        reason = "";
-        return true;
+        reason = blocker ?? "";
+        return blocker == null;
     }
 
     private static void StartSessionIfNeeded(CombatState state)
@@ -1666,10 +1566,10 @@ internal static class UndoRedoManager
             return false;
         }
 
-        // A turn-hook choice (Toolbox/BeforeHandDraw and the equivalent end-turn
-        // hooks) intentionally pauses outside Play. Once that choice has been
-        // interrupted and its action runtime is empty, requiring Play creates a
-        // deadlock: only the snapshot restore can advance us to the target phase.
+        // A turn-start hook choice (Toolbox/BeforeHandDraw) intentionally pauses
+        // outside Play. Once that choice has been interrupted and its action runtime
+        // is empty, requiring Play creates a deadlock: only the snapshot restore can
+        // advance us to the target phase.
         if (!allowInterruptedHookPhase && hasNonPlayPhase)
         {
             reason = "player turn phase is not Play";
@@ -1683,10 +1583,7 @@ internal static class UndoRedoManager
 
         if (!allowInterruptedHookPhase &&
             (CombatManager.Instance.EndingPlayerTurnPhaseOne ||
-             CombatManager.Instance.EndingPlayerTurnPhaseTwo) &&
-            !CombatRuntimeStateCleanup.TryClearStaleEndingTurnFlagsIfPlayerControlAvailable(
-                state,
-                allowRestoreInputLock: true))
+             CombatManager.Instance.EndingPlayerTurnPhaseTwo))
         {
             reason = "ending player turn";
             return false;
@@ -1712,12 +1609,6 @@ internal static class UndoRedoManager
 
         if (CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo)
         {
-            if (CombatRuntimeStateCleanup.TryClearStaleEndingTurnFlagsIfPlayerControlAvailable(state))
-            {
-                reason = "";
-                return true;
-            }
-
             reason = "ending player turn";
             return false;
         }

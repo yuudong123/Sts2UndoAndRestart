@@ -1,3 +1,4 @@
+using System.Reflection;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -14,9 +15,9 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Debug;
 using MegaCrit.Sts2.Core.Nodes.Screens.Settings;
 using MegaCrit.Sts2.Core.Nodes.Vfx;
-using MegaCrit.Sts2.Core.Nodes.Vfx.Cards;
 using MegaCrit.Sts2.addons.mega_text;
 
 namespace UndoAndRestartCode;
@@ -24,115 +25,100 @@ namespace UndoAndRestartCode;
 [HarmonyPatch]
 internal static class UndoRedoPatches
 {
-    private static readonly Dictionary<UsePotionAction, ActionHistoryEntry?> PotionEntries = new();
-    private static readonly Dictionary<DiscardPotionGameAction, ActionHistoryEntry?> DiscardPotionEntries = new();
-
     [HarmonyPatch(typeof(NGame), nameof(NGame._Input))]
     [HarmonyPrefix]
     private static void OnGameInput(InputEvent inputEvent)
     {
-        if (ShouldIgnoreHotkeys())
+        // NGame._Input receives every event, including each mouse motion. Reject
+        // non-press events before walking the focus tree or touching input maps.
+        if (!inputEvent.IsPressed() ||
+            inputEvent.IsEcho() ||
+            inputEvent is not (InputEventAction or InputEventMouseButton or InputEventKey) ||
+            ShouldIgnoreHotkeys())
         {
             return;
         }
 
         UndoInputBindings.EnsureRegistered();
-        if (inputEvent is InputEventAction action && action.Pressed)
+        switch (inputEvent)
         {
-            HandleInputAction(action);
-            return;
-        }
-
-        if (inputEvent is InputEventMouseButton mouseButton &&
-            mouseButton.Pressed &&
-            TryHandleMouseSideButton(mouseButton))
-        {
-            return;
-        }
-
-        if (inputEvent is not InputEventKey key || !key.Pressed || key.Echo)
-        {
-            return;
-        }
-
-        long keyCode = (long)key.Keycode;
-        long physicalKeyCode = (long)key.PhysicalKeycode;
-        if ((keyCode == UndoRedoManager.LeftArrowKeyCode || physicalKeyCode == UndoRedoManager.LeftArrowKeyCode) &&
-            UndoInputBindings.ShouldHandleDefaultKeyFallback(UndoInputBindings.UndoAction))
-        {
-            if (UndoRedoManager.HandleUndoKey())
-            {
-                NGame.Instance?.GetViewport()?.SetInputAsHandled();
-            }
-        }
-        else if ((keyCode == UndoRedoManager.RightArrowKeyCode || physicalKeyCode == UndoRedoManager.RightArrowKeyCode) &&
-                 UndoInputBindings.ShouldHandleDefaultKeyFallback(UndoInputBindings.RedoAction))
-        {
-            if (UndoRedoManager.HandleRedoKey())
-            {
-                NGame.Instance?.GetViewport()?.SetInputAsHandled();
-            }
-        }
-        else if ((keyCode == UndoRedoManager.QuickRestartKeyCode || physicalKeyCode == UndoRedoManager.QuickRestartKeyCode) &&
-                 UndoInputBindings.ShouldHandleDefaultKeyFallback(UndoInputBindings.RestartAction))
-        {
-            if (FloorRestartService.HandleQuickRestartKey())
-            {
-                NGame.Instance?.GetViewport()?.SetInputAsHandled();
-            }
+            case InputEventAction action:
+                HandleInputAction(action);
+                break;
+            case InputEventMouseButton mouseButton:
+                HandleMouseSideButton(mouseButton);
+                break;
+            case InputEventKey key:
+                HandleDefaultKeyFallback(key);
+                break;
         }
     }
 
-    private static bool TryHandleMouseSideButton(InputEventMouseButton inputEvent)
+    private static void HandleDefaultKeyFallback(InputEventKey key)
+    {
+        // Default keys apply only while the player has not bound the action
+        // (see ShouldHandleDefaultKeyFallback for the keyboard-only rule).
+        if (IsKey(key, Key.Left) &&
+            UndoInputBindings.ShouldHandleDefaultKeyFallback(UndoInputBindings.UndoAction, Key.Left))
+        {
+            MarkInputHandledIf(UndoRedoManager.HandleUndoKey());
+        }
+        else if (IsKey(key, Key.Right) &&
+                 UndoInputBindings.ShouldHandleDefaultKeyFallback(UndoInputBindings.RedoAction, Key.Right))
+        {
+            MarkInputHandledIf(UndoRedoManager.HandleRedoKey());
+        }
+        else if (IsKey(key, Key.F5) &&
+                 UndoInputBindings.ShouldHandleDefaultKeyFallback(UndoInputBindings.RestartAction, Key.F5))
+        {
+            MarkInputHandledIf(FloorRestartService.HandleQuickRestartKey());
+        }
+    }
+
+    private static bool IsKey(InputEventKey inputEvent, Key key)
+    {
+        return inputEvent.Keycode == key || inputEvent.PhysicalKeycode == key;
+    }
+
+    private static void HandleMouseSideButton(InputEventMouseButton inputEvent)
     {
         if (!UndoAndRestartConfig.EnableMouseSideButtons)
         {
-            return false;
+            return;
         }
 
-        bool accepted;
         switch (inputEvent.ButtonIndex)
         {
             case MouseButton.Xbutton1:
-                accepted = UndoRedoManager.HandleUndoKey();
+                MarkInputHandledIf(UndoRedoManager.HandleUndoKey());
                 break;
             case MouseButton.Xbutton2:
-                accepted = UndoRedoManager.HandleRedoKey();
+                MarkInputHandledIf(UndoRedoManager.HandleRedoKey());
                 break;
-            default:
-                return false;
         }
-
-        if (accepted)
-        {
-            NGame.Instance?.GetViewport()?.SetInputAsHandled();
-        }
-
-        return true;
     }
 
     private static void HandleInputAction(InputEventAction action)
     {
         if (UndoInputBindings.IsUndoAction(action))
         {
-            if (UndoRedoManager.HandleUndoKey())
-            {
-                NGame.Instance?.GetViewport()?.SetInputAsHandled();
-            }
+            MarkInputHandledIf(UndoRedoManager.HandleUndoKey());
         }
         else if (UndoInputBindings.IsRedoAction(action))
         {
-            if (UndoRedoManager.HandleRedoKey())
-            {
-                NGame.Instance?.GetViewport()?.SetInputAsHandled();
-            }
+            MarkInputHandledIf(UndoRedoManager.HandleRedoKey());
         }
         else if (UndoInputBindings.IsRestartAction(action))
         {
-            if (FloorRestartService.HandleQuickRestartKey())
-            {
-                NGame.Instance?.GetViewport()?.SetInputAsHandled();
-            }
+            MarkInputHandledIf(FloorRestartService.HandleQuickRestartKey());
+        }
+    }
+
+    private static void MarkInputHandledIf(bool accepted)
+    {
+        if (accepted)
+        {
+            NGame.Instance?.GetViewport()?.SetInputAsHandled();
         }
     }
 
@@ -151,9 +137,7 @@ internal static class UndoRedoPatches
 
         for (Node? node = focused; node != null; node = node.GetParent())
         {
-            string name = node.Name.ToString();
-            if (name.Contains("Console", StringComparison.OrdinalIgnoreCase) ||
-                name.Contains("DevConsole", StringComparison.OrdinalIgnoreCase))
+            if (node is NDevConsole)
             {
                 return true;
             }
@@ -253,16 +237,6 @@ internal static class UndoRedoPatches
         ReflectionUtil.Method(typeof(NInputSettingsEntry), "UpdateInput")?.Invoke(__instance, null);
     }
 
-    [HarmonyPatch(typeof(ActionQueueSynchronizer), nameof(ActionQueueSynchronizer.SetCombatState))]
-    [HarmonyPostfix]
-    private static void AfterCombatSynchronizerStateChanged(ActionSynchronizerCombatState combatState)
-    {
-        if (combatState == ActionSynchronizerCombatState.PlayPhase)
-        {
-            UndoRedoManager.RequestPlayerControlReadyCapture("ActionQueueSynchronizer.PlayPhase");
-        }
-    }
-
     [HarmonyPatch(typeof(ActionExecutor), "AfterActionFinished")]
     [HarmonyPostfix]
     private static void AfterQueuedActionFinished(GameAction action)
@@ -301,60 +275,6 @@ internal static class UndoRedoPatches
         }
     }
 
-    [HarmonyPatch(
-        typeof(Cmd),
-        nameof(Cmd.Wait),
-        new[] { typeof(float), typeof(bool) })]
-    [HarmonyPrefix]
-    private static bool BeforeReplayVisualWait(ref Task __result)
-    {
-        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
-        {
-            return true;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
-    [HarmonyPatch(
-        typeof(Cmd),
-        nameof(Cmd.Wait),
-        new[] { typeof(float), typeof(CancellationToken), typeof(bool) })]
-    [HarmonyPrefix]
-    private static bool BeforeReplayVisualCancelableWait(ref Task __result)
-    {
-        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
-        {
-            return true;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
-    [HarmonyPatch(
-        typeof(Cmd),
-        nameof(Cmd.CustomScaledWait),
-        new[]
-        {
-            typeof(float),
-            typeof(float),
-            typeof(bool),
-            typeof(CancellationToken),
-        })]
-    [HarmonyPrefix]
-    private static bool BeforeReplayVisualScaledWait(ref Task __result)
-    {
-        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
-        {
-            return true;
-        }
-
-        __result = Task.CompletedTask;
-        return false;
-    }
-
     [HarmonyPatch(typeof(NItemThrowVfx), nameof(NItemThrowVfx._Ready))]
     [HarmonyPrefix]
     private static bool BeforeReplayItemThrowReady(NItemThrowVfx __instance)
@@ -367,153 +287,6 @@ internal static class UndoRedoPatches
         __instance.Visible = false;
         __instance.QueueFreeSafely();
         return false;
-    }
-
-    [HarmonyPatch(typeof(NCardExhaustQuickVfx), nameof(NCardExhaustQuickVfx.PlayAnimation))]
-    [HarmonyPostfix]
-    private static void TrackQuickExhaustAnimation(
-        NCardExhaustQuickVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardExhaustVfx), nameof(NCardExhaustVfx.PlayAnimation))]
-    [HarmonyPostfix]
-    private static void TrackExhaustAnimation(
-        NCardExhaustVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardExhaustVfx), "DelayedFree")]
-    [HarmonyPostfix]
-    private static void TrackExhaustDelayedFree(
-        NCardExhaustVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardRemoveVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackRemoveAnimation(
-        NCardRemoveVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformShineVfx), nameof(NCardTransformShineVfx.PlayUntilCardUpdate))]
-    [HarmonyPostfix]
-    private static void TrackTransformUntilUpdate(
-        NCardTransformShineVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformShineVfx), nameof(NCardTransformShineVfx.PlayShineAndReveal))]
-    [HarmonyPostfix]
-    private static void TrackTransformReveal(
-        NCardTransformShineVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformShineVfx), "AnimatingCardScale")]
-    [HarmonyPostfix]
-    private static void TrackTransformScale(
-        NCardTransformShineVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardFlyVfx), "PlayAnim")]
-    [HarmonyPostfix]
-    private static void TrackCardFlyAnimation(
-        NCardFlyVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardFlyShuffleVfx), "PlayAnim")]
-    [HarmonyPostfix]
-    private static void TrackCardShuffleAnimation(
-        NCardFlyShuffleVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTrailVfx), nameof(NCardTrailVfx.FadeOut))]
-    [HarmonyPostfix]
-    private static void TrackCardTrailFade(
-        NCardTrailVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardFlyPowerVfx), nameof(NCardFlyPowerVfx.PlayAnim))]
-    [HarmonyPostfix]
-    private static void TrackCardFlyPowerAnimation(
-        NCardFlyPowerVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardEnchantVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackCardEnchantAnimation(
-        NCardEnchantVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardTransformVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackCardTransformAnimation(
-        NCardTransformVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardUpgradeVfx), "PlayAnimation")]
-    [HarmonyPostfix]
-    private static void TrackCardUpgradeAnimation(
-        NCardUpgradeVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(typeof(NCardSmithVfx), "PlayAnimation", new Type[] { })]
-    [HarmonyPostfix]
-    private static void TrackCardSmithAnimation(
-        NCardSmithVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
-    }
-
-    [HarmonyPatch(
-        typeof(NCardSmithVfx),
-        "PlayAnimation",
-        new[] { typeof(IEnumerable<CardModel>) })]
-    [HarmonyPostfix]
-    private static void TrackCardSmithCollectionAnimation(
-        NCardSmithVfx __instance,
-        ref Task __result)
-    {
-        __result = TransientCardVfxCleanup.TrackAsync(__result, __instance);
     }
 
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromChooseACardScreen),
@@ -655,6 +428,8 @@ internal static class UndoRedoPatches
         CardChoiceCheckpointService.OnHookChoiceBegun(__instance);
     }
 
+    // End-of-turn choices (Stampede auto-playing an Attack that opens one) are left
+    // unrecorded on purpose: interrupting one would end the game's combat turn loop.
     [HarmonyPatch(typeof(CombatManager), "SetupPlayerTurn")]
     [HarmonyPrefix]
     private static void BeforeSetupPlayerTurn(
@@ -671,38 +446,6 @@ internal static class UndoRedoPatches
     [HarmonyPatch(typeof(CombatManager), "SetupPlayerTurn")]
     [HarmonyPostfix]
     private static void AfterSetupPlayerTurn(
-        HookChoiceRecording? __state,
-        ref Task __result)
-    {
-        if (__state != null)
-        {
-            __result =
-                CardChoiceCheckpointService.TrackHookChoiceRecordingAsync(
-                    __result,
-                    __state);
-        }
-    }
-
-    [HarmonyPatch(
-        typeof(CombatManager),
-        "EndPlayerTurnPhaseOneInternal",
-        new Type[] { })]
-    [HarmonyPrefix]
-    private static void BeforeEndPlayerTurnPhaseOne(
-        CombatManager __instance,
-        out HookChoiceRecording? __state)
-    {
-        __state =
-            CardChoiceCheckpointService.BeginTurnEndChoiceRecording(
-                __instance);
-    }
-
-    [HarmonyPatch(
-        typeof(CombatManager),
-        "EndPlayerTurnPhaseOneInternal",
-        new Type[] { })]
-    [HarmonyPostfix]
-    private static void AfterEndPlayerTurnPhaseOne(
         HookChoiceRecording? __state,
         ref Task __result)
     {
@@ -742,55 +485,66 @@ internal static class UndoRedoPatches
 
     [HarmonyPatch(typeof(UsePotionAction), "ExecuteAction")]
     [HarmonyPrefix]
-    private static void BeforeUsePotion(UsePotionAction __instance)
+    private static void BeforeUsePotion(
+        UsePotionAction __instance,
+        out ActionHistoryEntry? __state)
     {
+        // The slot is emptied while the action runs, so the history entry must be
+        // built before it. Harmony's __state carries it to the postfix of the
+        // same call without a shared dictionary that could leak on exceptions.
+        __state = null;
         if (__instance.WasEnqueuedInCombat)
         {
-            PotionEntries[__instance] = CreatePotionEntry(__instance);
+            __state = CreatePotionEntry(__instance);
             UndoRedoManager.CaptureBeforeAction(__instance, "UsePotionAction");
         }
     }
 
     [HarmonyPatch(typeof(UsePotionAction), "ExecuteAction")]
     [HarmonyPostfix]
-    private static void AfterUsePotion(UsePotionAction __instance, ref Task __result)
+    private static void AfterUsePotion(
+        UsePotionAction __instance,
+        ActionHistoryEntry? __state,
+        ref Task __result)
     {
         if (__instance.WasEnqueuedInCombat)
         {
-            PotionEntries.TryGetValue(__instance, out ActionHistoryEntry? entry);
-            PotionEntries.Remove(__instance);
             __result = UndoRedoManager.CaptureAfterActionAsync(
                 __result,
                 __instance,
                 "UsePotionAction",
-                entry);
+                __state);
         }
     }
 
     [HarmonyPatch(typeof(DiscardPotionGameAction), "ExecuteAction")]
     [HarmonyPrefix]
-    private static void BeforeDiscardPotion(DiscardPotionGameAction __instance)
+    private static void BeforeDiscardPotion(
+        DiscardPotionGameAction __instance,
+        out ActionHistoryEntry? __state)
     {
+        __state = null;
         if (__instance.WasEnqueuedInCombat)
         {
-            DiscardPotionEntries[__instance] = CreateDiscardPotionEntry(__instance);
+            __state = CreateDiscardPotionEntry(__instance);
             UndoRedoManager.CaptureBeforeAction(__instance, "DiscardPotionGameAction");
         }
     }
 
     [HarmonyPatch(typeof(DiscardPotionGameAction), "ExecuteAction")]
     [HarmonyPostfix]
-    private static void AfterDiscardPotion(DiscardPotionGameAction __instance, ref Task __result)
+    private static void AfterDiscardPotion(
+        DiscardPotionGameAction __instance,
+        ActionHistoryEntry? __state,
+        ref Task __result)
     {
         if (__instance.WasEnqueuedInCombat)
         {
-            DiscardPotionEntries.TryGetValue(__instance, out ActionHistoryEntry? entry);
-            DiscardPotionEntries.Remove(__instance);
             __result = UndoRedoManager.CaptureAfterActionAsync(
                 __result,
                 __instance,
                 "DiscardPotionGameAction",
-                entry);
+                __state);
         }
     }
 
@@ -799,15 +553,18 @@ internal static class UndoRedoPatches
     private static void BeforeEndTurn(EndPlayerTurnAction __instance)
     {
         UndoRedoManager.CaptureBeforeAction(__instance, "EndPlayerTurnAction");
-        UndoRedoManager.PrepareNextTurnStartEntry();
-    }
+        // Ending the turn is a new action. Without this, ending the turn after an
+        // undo kept the old redo branch: the next turn-start capture was discarded
+        // as "inside redo history" and redo jumped back to the abandoned timeline.
+        // Choice replay never runs EndPlayerTurnAction.
+        if (!CardChoiceCheckpointService.HasActiveChoice)
+        {
+            UndoRedoManager.BeginBranchFromCurrentCheckpoint();
+        }
 
-    [HarmonyPatch(typeof(EndPlayerTurnAction), "ExecuteAction")]
-    [HarmonyPostfix]
-    private static void AfterEndTurn()
-    {
-        // 이 액션은 플레이어의 턴 종료 준비만 표시함.
-        // 여기서 캡처하면 다음 플레이어 조작 가능 스냅샷 전에 redo가 걸리는 비플레이 중간 지점이 생김.
+        // No postfix capture: EndPlayerTurnAction only marks the player ready. A
+        // snapshot here would create a non-playable redo point before the next
+        // player-control snapshot.
     }
 
     private static ActionHistoryEntry? CreateCardEntry(PlayCardAction action)
@@ -821,7 +578,7 @@ internal static class UndoRedoPatches
             }
 
             string target = action.Target?.LogName ?? UndoText.NoTarget;
-            return new ActionHistoryEntry(ActionHistoryEntryKind.Card, card.Title, target, GetRoundNumber(), card: card);
+            return new ActionHistoryEntry(ActionHistoryEntryKind.Card, card.Title, target, UndoRedoManager.CurrentPlayerTurnNumber(), card: card);
         }
         catch (Exception ex)
         {
@@ -841,7 +598,7 @@ internal static class UndoRedoPatches
             }
 
             string target = GetTargetName(action.TargetId);
-            return new ActionHistoryEntry(ActionHistoryEntryKind.Potion, potion.Title.GetFormattedText() ?? potion.Id.Entry, target, GetRoundNumber(), potion: potion);
+            return new ActionHistoryEntry(ActionHistoryEntryKind.Potion, potion.Title.GetFormattedText() ?? potion.Id.Entry, target, UndoRedoManager.CurrentPlayerTurnNumber(), potion: potion);
         }
         catch (Exception ex)
         {
@@ -862,7 +619,7 @@ internal static class UndoRedoPatches
                 return null;
             }
 
-            return new ActionHistoryEntry(ActionHistoryEntryKind.DiscardPotion, potion.Title.GetFormattedText() ?? potion.Id.Entry, UndoText.DiscardSlot(slotIndex), GetRoundNumber(), potion: potion);
+            return new ActionHistoryEntry(ActionHistoryEntryKind.DiscardPotion, potion.Title.GetFormattedText() ?? potion.Id.Entry, UndoText.DiscardSlot(slotIndex), UndoRedoManager.CurrentPlayerTurnNumber(), potion: potion);
         }
         catch (Exception ex)
         {
@@ -871,29 +628,43 @@ internal static class UndoRedoPatches
         }
     }
 
-    private static int GetRoundNumber()
-    {
-        return CombatManager.Instance.DebugOnlyGetState()?.RoundNumber ?? 1;
-    }
-
     private static string GetTargetName(uint? targetId)
     {
-        CombatState? state = CombatManager.Instance.DebugOnlyGetState();
-        if (state == null || targetId == null)
+        return CombatManager.Instance.DebugOnlyGetState()?.GetCreature(targetId)?.LogName ??
+               UndoText.NoTarget;
+    }
+}
+
+/// <summary>Skips the game's timed waits while a card-choice replay runs up to its target choice.</summary>
+[HarmonyPatch]
+internal static class ReplayWaitPatches
+{
+    [HarmonyTargetMethods]
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return AccessTools.Method(
+            typeof(Cmd),
+            nameof(Cmd.Wait),
+            new[] { typeof(float), typeof(bool) });
+        yield return AccessTools.Method(
+            typeof(Cmd),
+            nameof(Cmd.Wait),
+            new[] { typeof(float), typeof(CancellationToken), typeof(bool) });
+        yield return AccessTools.Method(
+            typeof(Cmd),
+            nameof(Cmd.CustomScaledWait),
+            new[] { typeof(float), typeof(float), typeof(bool), typeof(CancellationToken) });
+    }
+
+    [HarmonyPrefix]
+    private static bool BeforeReplayVisualWait(ref Task __result)
+    {
+        if (!CardChoiceCheckpointService.IsReplayingBeforeTargetChoice)
         {
-            return UndoText.NoTarget;
+            return true;
         }
 
-        foreach (string fieldName in new[] { "_allies", "_enemies", "_escapedCreatures" })
-        {
-            List<Creature>? creatures = ReflectionUtil.GetField<List<Creature>>(state, fieldName);
-            Creature? creature = creatures?.FirstOrDefault(creature => creature.CombatId == targetId.Value);
-            if (creature != null)
-            {
-                return creature.LogName;
-            }
-        }
-
-        return UndoText.NoTarget;
+        __result = Task.CompletedTask;
+        return false;
     }
 }

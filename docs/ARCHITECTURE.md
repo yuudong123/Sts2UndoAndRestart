@@ -8,8 +8,8 @@
 
 ```text
 MainFile
-  -> Harmony 패치 등록
   -> 설정 로드
+  -> Harmony 패치 등록(실패하면 전부 해제)
   -> CombatManager 이벤트 구독
 
 UndoRedoPatches
@@ -42,7 +42,7 @@ FloorRestartService
 
 1. 카드, 포션, 턴 종료 같은 주요 액션이 시작되면 `UndoRedoPatches`가 `UndoRedoManager.CaptureBeforeAction`을 호출합니다.
 2. 액션 Task가 완료되면 `CaptureAfterActionAsync`가 플레이어 조작 가능 시점 캡처를 예약합니다.
-3. `ActionExecutor.AfterActionFinished`, `ActionQueueSynchronizer.PlayPhase`, `CombatManager.PlayerActionsDisabledChanged` 같은 경계에서 안정화 여부를 다시 확인합니다.
+3. `ActionExecutor.AfterActionFinished`, `CombatManager.TurnStarted`, `CombatManager.PlayerActionsDisabledChanged` 같은 경계에서 안정화 여부를 다시 확인합니다. 스냅샷이 필요한 동안에는 시간 제한 없이 기다리고, 전투가 끝나면 멈춥니다.
 4. 실제 캡처 가능 조건을 만족하면 `CombatSnapshot.Capture`가 호출됩니다.
 5. 일부 값만 비교하는 fingerprint는 사용하지 않습니다. 유물 스택이나 모드 내부 필드만 바뀐 행동도 독립 스냅샷으로 보존합니다.
 6. 액션 완료 메타데이터는 정확한 `GameAction`과 연결하고 현재 타임라인 세대의 콜백만 받습니다.
@@ -85,6 +85,7 @@ FloorRestartService
 - 전투 보상 화면에서 이미 완성된 추가 보상은 보존합니다.
 - 전투 진행 중 생성된 미완료 추가 보상은 재시작 전에 제거합니다.
 - 런 씬을 정리한 뒤 저장된 방을 다시 로드합니다.
+- 런 씬을 정리한 뒤 방을 불러오기 전에 실패하면 메인 메뉴로 돌아갑니다. 저장 파일은 그대로라 이어하기를 할 수 있습니다.
 
 ## 설정과 입력
 
@@ -99,7 +100,7 @@ FloorRestartService
   - 다시 실행: 오른쪽 방향키
   - 층 다시 시작: `F5`
 
-입력 설정에 사용자가 직접 단축키를 지정하면 기본 fallback 키보다 사용자 설정을 우선합니다. 콘솔, `LineEdit`, `TextEdit` 입력 중에는 undo/redo 단축키를 무시합니다.
+입력 설정의 마우스+키보드 또는 키보드 전용 칸 중 어느 쪽에든 단축키를 지정하면 해당 동작의 기본 fallback 키는 모든 모드에서 꺼지고 지정한 키로만 동작합니다. 키보드 전용 모드에서는 방향키가 게임 내비게이션용이므로 ←/→ fallback을 쓰지 않습니다. 콘솔, `LineEdit`, `TextEdit` 입력 중에는 undo/redo 단축키를 무시합니다.
 M4/M5 옵션은 Godot의 원시 마우스 옆 버튼 입력을 기존 undo/redo 경로에 추가하며, 게임 입력 설정의 키보드 바인딩을 대체하거나 비활성화하지 않습니다.
 
 ## 멀티플레이어 차단
